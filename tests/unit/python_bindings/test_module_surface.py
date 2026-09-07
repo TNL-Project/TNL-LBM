@@ -1,8 +1,9 @@
 """Smoke tests for the overall pytnl_lbm module surface.
 
-Pins the exported names the bindings promise (the build covers exactly one
-concrete SP_D3Q27_CUM_ConstInflow instantiation plus the generic helpers), so
-renames or accidental export losses fail loudly.
+Pins the exported names the bindings promise (the build covers the concrete
+SP_D3Q27_CUM_ConstInflow and SP_D3Q27_CUM_InletRegions instantiations plus the
+generic and inlet-region helpers), so renames or accidental export losses fail
+loudly.
 """
 
 from __future__ import annotations
@@ -35,6 +36,14 @@ EXPECTED_EXPORTS = [
     "hmacro_view_SP_D3Q27_CUM_ConstInflow",
     "dmacro_view_SP_D3Q27_CUM_ConstInflow",
     "macro_indexer_SP_D3Q27_CUM_ConstInflow",
+    "LBM_SP_D3Q27_CUM_InletRegions",
+    "LBM_BLOCK_SP_D3Q27_CUM_InletRegions",
+    "LBM_Data_SP_D3Q27_CUM_InletRegions",
+    "State_SP_D3Q27_CUM_InletRegions",
+    "InletRegionsState",
+    "ProfileType",
+    "addInletRegion",
+    "finalizeInletRegions",
 ]
 
 ACTION_VALUES = {

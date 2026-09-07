@@ -7,6 +7,11 @@
 template <typename MACRO, typename Scope>
 void export_macro(Scope& scope, const char* name)
 {
+	if (nb::handle existing = nb::type<MACRO>(); existing.is_valid()) {
+		scope.attr(name) = nb::borrow<nb::object>(existing);
+		return;
+	}
+
 	auto macro = nb::class_<MACRO>(scope, name);
 	auto QuantityNames = nb::enum_<typename MACRO::QuantityNames>(macro, "QuantityNames", nb::is_arithmetic());
 	magic_enum::enum_for_each<typename MACRO::QuantityNames>(

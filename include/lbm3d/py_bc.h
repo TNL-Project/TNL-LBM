@@ -7,6 +7,11 @@
 template <typename BC, typename Scope>
 void export_bc(Scope& scope, const char* name)
 {
+	if (nb::handle existing = nb::type<BC>(); existing.is_valid()) {
+		scope.attr(name) = nb::borrow<nb::object>(existing);
+		return;
+	}
+
 	auto macro = nb::class_<BC>(scope, name);
 	auto GEO = nb::enum_<typename BC::GEO>(macro, "GEO", nb::is_arithmetic());
 	magic_enum::enum_for_each<typename BC::GEO>(
