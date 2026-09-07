@@ -189,8 +189,9 @@ struct LBM_BLOCK
 	// has exactly one interior-side (fluid/symmetry) axis-neighbor - the
 	// neighbor from which the BC detects the face at runtime;
 	// throws std::runtime_error otherwise.
-	// Runs in the device map after the subdomain overlaps were synchronized
-	// (State::SimInit calls LBM::validateFaceDetectedBC right after LBM::synchronizeMapDevice),
+	// Runs on the device map after the subdomain overlaps were synchronized
+	// (State::SimInit calls LBM::validateFaceDetectedBC right after LBM::synchronizeMapDevice
+	// on non-restart initialization; the restart path rebuilds authored claims through setupBoundaries),
 	// so the check is exact: it reads the same neighbor values the runtime detectBCFace does,
 	// also for BC planes coinciding with subdomain interfaces and periodic domain wraps.
 	void validateFaceDetectedBC();

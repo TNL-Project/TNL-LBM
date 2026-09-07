@@ -8,6 +8,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 
+#include <TNL/Containers/Array.h>
 #include <TNL/Containers/StaticVector.h>
 #include <TNL/Timer.h>
 #include <adios2.h>
@@ -217,7 +218,7 @@ struct State
 	virtual bool estimateMemoryDemands();  // called from State constructor
 	virtual void reset();
 	virtual void resetDFs();				  // called from State::reset -- sets the initial DFs on GPU
-	virtual void setupBoundaries() {}		  // called from State::reset
+	virtual void setupBoundaries() {}		  // called from State::reset and, for inlet-region-capable DATA, on restart from State::SimInit
 	virtual void SimInit();					  // called from core.h -- before time loop
 	virtual void updateKernelData();		  // called from core.h -- calls updateKernelData on all LBM blocks
 	virtual void updateKernelVelocities() {}  // called from core.h -- setup current velocity profile for the Kernel
@@ -270,6 +271,28 @@ struct State
 	double getWallTime(
 		bool collective = false
 	);	// collective: must be true when called by all MPI ranks and false otherwise (e.g. when called only by rank 0)
+
+private:
+	// Enumerate and report interior outflow regions.
+	//
+	// Groups outflow-tagged cells (the BC::isOutflowPassBC tag set seen by the
+	// outflow-pass machinery) by detected (axis, sign) and plane offset, then
+	// merges per-rank counts with one Allgather/Allgatherv round. Disjoint cell
+	// ownership makes the sums partition-independent.
+	//
+	// Report-only: nothing is stamped and no map is written. Execution coverage
+	// of interior outflow comes from updateOutflowPassRegion() in
+	// copyMapToDevice().
+	//
+	// Rank 0 reports only interior planes; bounding planes (direct stamps at
+	// 0/N-1 and ghost-layer idiom at 1/N-2) are legacy-known and stay silent so
+	// legacy stdout is unchanged. Runs unconditionally (independent of the
+	// inflow discovery flag) and exits early when no rank owns outflow-tagged
+	// cells.
+	//
+	// Invoked from reset() after setupBoundaries() and host-map halo
+	// synchronization, when the host hmap is final.
+	void discoverOutflowPlanes();
 };
 
 #include "state.hpp"
