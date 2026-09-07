@@ -54,20 +54,21 @@ struct D2Q9_BC_All
 		return mapgi == GEO_OUTFLOW_RIGHT || mapgi == GEO_OUTFLOW_RIGHT_INTERP;
 	}
 
-	// interior side of an outflow plane: fluid, or symmetry (which acts as a
-	// fluid cell - outflow planes may cover the full face including
+	// interior side of a boundary region: fluid, or symmetry (which acts as a
+	// fluid cell - boundary regions may cover the full face including
 	// symmetry-row corners)
 	__cuda_callable__ static bool isOutflowInterior(map_t mapgi)
 	{
 		return mapgi == GEO_FLUID || mapgi == GEO_SYMMETRY;
 	}
 
-	// BC face detection from the map: the interior side of the face is the
-	// axis-neighbor acting as fluid (isOutflowInterior), the outward normal
-	// points away from it. LBM_BLOCK::validateFaceDetectedBC (called from
-	// State::SimInit) guarantees exactly one such axis-neighbor per BC site
-	// that needs face detection, so the check order only matters for
-	// unvalidated maps.
+	// BC face detection from the map, hot path of the main kernel: locate the
+	// interior side and point the outward normal away from it. Validation
+	// requires exactly one interior axis-neighbor; authored inlet finalization
+	// additionally checks the inward/outward tags and the detected face.
+	// Bounding planes use an out-of-domain outward side; interior authored
+	// planes use a GEO_NOTHING outward layer. Map-level invariants therefore
+	// decide, and the check order only matters for unvalidated maps.
 	__cuda_callable__ static int detectBCFace(DATA& SD, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx z)
 	{
 		if (isOutflowInterior(SD.map(xm, y, z)))
