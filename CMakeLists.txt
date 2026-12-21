@@ -255,7 +255,7 @@ FetchContent_Declare(magic_enum GIT_REPOSITORY https://github.com/Neargye/magic_
 set(MAGIC_ENUM_OPT_INSTALL ON) # needed for adding to the interface target
 FetchContent_MakeAvailable(magic_enum)
 
-FetchContent_Declare(TNL GIT_REPOSITORY https://gitlab.com/tnl-project/tnl.git GIT_TAG 0.4.3 SYSTEM EXCLUDE_FROM_ALL)
+FetchContent_Declare(TNL GIT_REPOSITORY https://gitlab.com/tnl-project/tnl.git GIT_TAG 0.5.0 SYSTEM EXCLUDE_FROM_ALL)
 set(TNL_EXPORT_INTERFACE_TARGETS ON) # needed for adding to the interface target
 FetchContent_MakeAvailable(TNL)
 
