@@ -8,6 +8,12 @@
 
 default:
   interruptible: true
+  id_tokens:
+    # generate auth token for Jacamar CI executor on GPX cluster
+    JACAMAR_ID_TOKEN:
+      aud: https://gitlab.com
+  tags:
+    - slurm
   image: "registry.gitlab.com/tnl-project/container-images/archlinux-tnl-cuda:latest"
   before_script:
     - *project-setup
@@ -86,9 +92,6 @@ clangd-tidy:
 
 build_CUDA:
   stage: build
-  tags:
-    - docker
-    - nvidia
   parallel:
     matrix:
       - CMAKE_BUILD_TYPE: ["Release", "Debug"]
@@ -108,13 +111,11 @@ build_CUDA:
   variables:
     # CUDA builds run on runners with GPU passthrough
     OMPI_MCA_accelerator: "cuda"
+    SCHEDULER_PARAMETERS: "--gres=gpu:1"
 
 build_HIP:
   stage: build
   image: "registry.gitlab.com/tnl-project/container-images/archlinux-tnl-rocm:latest"
-  tags:
-    - docker
-    - hip-rocm
   parallel:
     matrix:
       - CMAKE_BUILD_TYPE: ["Release", "Debug"]
@@ -125,6 +126,7 @@ build_HIP:
   variables:
     # ROCm builds run on runners with AMD GPU passthrough
     OMPI_MCA_accelerator: "rocm"
+    SCHEDULER_PARAMETERS: "--gres=amdgpu:1"
 
 build_without_MPI:
   stage: build
