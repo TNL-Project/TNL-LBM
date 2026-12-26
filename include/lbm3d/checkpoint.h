@@ -10,12 +10,14 @@ class CheckpointManager
 private:
 	DataManager* dataManager;
 	std::string currentCheckpointName;
+	std::string configIOName;
 	bool isActive = false;
 	adios2::Mode currentMode = adios2::Mode::Undefined;
 
 public:
-	CheckpointManager(DataManager& dataManager)
-	: dataManager(&dataManager)
+	CheckpointManager(DataManager& dataManager, std::string configIOName = "Checkpoint")
+	: dataManager(&dataManager),
+	  configIOName(std::move(configIOName))
 	{}
 
 	// Set DataManager to use for checkpoint operations
@@ -32,7 +34,7 @@ public:
 		}
 
 		currentCheckpointName = filename;
-		dataManager->initEngine(currentCheckpointName, mode);
+		dataManager->initEngine(currentCheckpointName, mode, configIOName);
 		currentMode = mode;
 
 		isActive = true;

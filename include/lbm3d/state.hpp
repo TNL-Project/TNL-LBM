@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <stdexcept>
 
 #include <nlohmann/json.hpp>
@@ -12,6 +14,7 @@
 #include "kernels.h"
 #include "UnstructuredPointsWriter.h"
 
+#include "../lbm_common/cgroup.h"
 #include "../lbm_common/fileutils.h"
 #include "../lbm_common/logging.h"
 #include "../lbm_common/png_tool.h"
@@ -1066,10 +1069,14 @@ double State<NSE>::getWallTime(bool collective)
 template <typename NSE>
 bool State<NSE>::estimateMemoryDemands()
 {
+	const auto toMiB = [](long long bytes)
+	{
+		return bytes / 1024 / 1024;
+	};
+
 	long long memDFs = 0;
 	long long memMacro = 0;
 	long long memMap = 0;
-	long long memOutput = 0;
 	for (const auto& block : nse.blocks) {
 		const long long XYZ = block.local.x() * block.local.y() * block.local.z();
 		memDFs += XYZ * sizeof(dreal) * NSE::Q;
@@ -1077,20 +1084,105 @@ bool State<NSE>::estimateMemoryDemands()
 		memMap += XYZ * sizeof(map_t);
 	}
 
-	// OUT3D needs large buffers for each macroscopic quantity that is written
-	// (one array in TNL-LBM, another array in ADIOS2)
-	// TODO: ADIOS2 buffering may depend on the configured engine
+	const long long CPUDFs = NSE::DFMAX * memDFs;
+
+	// UniformDataWriter allocates one host step buffer per field and block (held
+	// until EndStep), and DataWriter::finalize() calls PerformPuts(), which makes
+	// BP5 copy all deferred data before EndStep; both copies coexist.
+	long long outputPayload = 0;
 	if (cnt[OUT3D].period > 0) {
-		const std::size_t num_output_macros = getOutputDataNames().size();
+		const long long num_fields = static_cast<long long>(getOutputDataNames().size());
 		for (const auto& block : nse.blocks) {
 			const long long XYZ = block.local.x() * block.local.y() * block.local.z();
-			memOutput += XYZ * sizeof(dreal) * num_output_macros * 2;
+			outputPayload += XYZ * (num_fields * sizeof(dreal) + sizeof(map_t));
 		}
 	}
+	const EngineOptions outputOptions = dataManager.getEngineOptions();
+	const auto saturatingAdd = [](long long a, long long b) -> long long
+	{
+		if (b > 0 && a > std::numeric_limits<long long>::max() - b) {
+			return std::numeric_limits<long long>::max();
+		}
+		return a + b;
+	};
+	const auto saturatingMul = [](long long a, long long b) -> long long
+	{
+		if (a <= 0 || b <= 0) {
+			return 0;
+		}
+		if (a > std::numeric_limits<long long>::max() / b) {
+			return std::numeric_limits<long long>::max();
+		}
+		return a * b;
+	};
+	const long long outputExtra = saturatingMul(2, outputPayload);
 
-	long long CPUavail = sysconf(_SC_PHYS_PAGES) * sysconf(_SC_PAGE_SIZE);
-	long long CPUtotal = NSE::DFMAX * memDFs + memMacro + memMap + memOutput;
-	long long CPUDFs = NSE::DFMAX * memDFs;
+	// saveState() writes map + DFMAX DF arrays + macro that are already resident
+	// on the host, so it stays zero-copy unless AsyncWrite/DirectIO forces a copy.
+	const long long checkpointFullPayload = memMap + CPUDFs + memMacro;
+	const long long checkpointPayload = (cnt[SAVESTATE].period > 0 || wallTime > 0) ? checkpointFullPayload : 0;
+	const EngineOptions checkpointOptions = dataManager.getEngineOptions("Checkpoint");
+	const long long checkpointExtra = checkpointOptions.copiesDeferredData() ? checkpointPayload : 0;
+
+	// TwoLevelShm allocates one shared-memory segment per node-local aggregator
+	// chain (2 * largest rank payload, capped by MaxShmSize). The node-local
+	// maximum is approximated by this rank's payload (balanced decompositions).
+	const int ranks_per_node = (ranksPerNode > 0) ? ranksPerNode : 1;
+	const auto sharedMemoryPerNode = [&](const EngineOptions& options, long long payload) -> long long
+	{
+		const long long segments = options.sharedMemorySegmentsPerNode(ranks_per_node, nse.nproc);
+		if (segments <= 0 || payload <= 0) {
+			return 0;
+		}
+		const auto capLimit = static_cast<std::size_t>(std::numeric_limits<long long>::max());
+		const long long maxShmCap = static_cast<long long>(std::min(options.maxShmSize, capLimit));
+		return saturatingMul(segments, std::min(saturatingMul(2, payload), maxShmCap));
+	};
+	const long long outputShm = sharedMemoryPerNode(outputOptions, outputPayload);
+	// Independent checkpoint writers (e.g. adjoint macro saves) can run even
+	// when periodic state saving is disabled, so use the full payload for SHM.
+	const long long checkpointShm = sharedMemoryPerNode(checkpointOptions, checkpointFullPayload);
+	// Synchronous output is finished before checkpointing; with BP5 AsyncWrite
+	// the write future can still hold its output segment, so sum both.
+	const long long shmPerNode = outputOptions.asyncWrite ? saturatingAdd(outputShm, checkpointShm) : std::max(outputShm, checkpointShm);
+
+	// The scheduler usually enforces the budget through a cgroup, not the whole
+	// physical RAM of the node that sysconf(_SC_PHYS_PAGES) reports.
+	long long nodeLimit = readCgroupMemoryLimit();
+	if (nodeLimit <= 0) {
+		const long pages = sysconf(_SC_PHYS_PAGES);
+		const long pageSize = sysconf(_SC_PAGE_SIZE);
+		nodeLimit = (pages > 0 && pageSize > 0) ? static_cast<long long>(pages) * static_cast<long long>(pageSize) : 0;
+	}
+
+	const long long perRankPersistent = CPUDFs + memMacro + memMap;
+	const long long perRankPeak = saturatingAdd(saturatingAdd(perRankPersistent, outputExtra), checkpointExtra);
+	const long long perNode = saturatingAdd(saturatingMul(perRankPeak, ranks_per_node), shmPerNode);
+
+	spdlog::info("Local memory budget analysis / estimation for MPI rank {}", nse.rank);
+	spdlog::info("CPU RAM for DFs:   {:d} MiB", toMiB(CPUDFs));
+	spdlog::info("CPU RAM for map:   {:d} MiB", toMiB(memMap));
+	spdlog::info("CPU RAM for macro: {:d} MiB", toMiB(memMacro));
+	spdlog::info(
+		"CPU RAM for 3D output buffers: {:d} MiB (engine {}, async={})", toMiB(outputExtra), outputOptions.engineType, outputOptions.asyncWrite
+	);
+	spdlog::info(
+		"CPU RAM for checkpoint buffers: {:d} MiB (engine {}, async={}, deferred copy={})",
+		toMiB(checkpointExtra),
+		checkpointOptions.engineType,
+		checkpointOptions.asyncWrite,
+		checkpointOptions.copiesDeferredData()
+	);
+	spdlog::info("CPU RAM for ADIOS2 shared-memory aggregation (per node): {:d} MiB", toMiB(shmPerNode));
+	spdlog::info(
+		"TOTAL CPU RAM per rank: {:d} MiB, per node ({} ranks): {:d} MiB of {:d} MiB ({:6.4f}%)",
+		toMiB(perRankPeak),
+		ranks_per_node,
+		toMiB(perNode),
+		toMiB(nodeLimit),
+		(nodeLimit > 0) ? 100.0 * static_cast<double>(perNode) / static_cast<double>(nodeLimit) : 0.0
+	);
+
 #ifdef USE_CUDA
 	long long GPUavail = 0;
 	long long GPUtotal_hw = 0;
@@ -1103,21 +1195,6 @@ bool State<NSE>::estimateMemoryDemands()
 	const std::size_t total = TNL::Backend::getGlobalMemorySize(gpu_id);
 	GPUavail += free;
 	GPUtotal_hw += total;
-#endif
-
-	spdlog::info("Local memory budget analysis / estimation for MPI rank {}", nse.rank);
-	spdlog::info("CPU RAM for DFs:   {:d} MiB", CPUDFs / 1024 / 1024);
-	//	spdlog::info("CPU RAM for lat:   {:d} MiB", memDFs/1024/1024);
-	spdlog::info("CPU RAM for map:   {:d} MiB", memMap / 1024 / 1024);
-	spdlog::info("CPU RAM for macro: {:d} MiB", memMacro / 1024 / 1024);
-	spdlog::info("CPU RAM for 3D output buffers: {:d} MiB", memOutput / 1024 / 1024);
-	spdlog::info(
-		"TOTAL CPU RAM {:d} MiB estimated needed, {:d} MiB available ({:6.4f}%)",
-		CPUtotal / 1024 / 1024,
-		CPUavail / 1024 / 1024,
-		100.0 * CPUtotal / CPUavail
-	);
-#ifdef USE_CUDA
 	spdlog::info("GPU RAM for DFs:   {:d} MiB", NSE::DFMAX * memDFs / 1024 / 1024);
 	spdlog::info("GPU RAM for map:   {:d} MiB", memMap / 1024 / 1024);
 	spdlog::info("GPU RAM for macro: {:d} MiB", memMacro / 1024 / 1024);
@@ -1131,8 +1208,16 @@ bool State<NSE>::estimateMemoryDemands()
 	if (GPUavail <= GPUtotal)
 		return false;
 #endif
-	if (CPUavail <= CPUtotal)
-		return false;
+	if (nodeLimit > 0 && perNode >= nodeLimit) {
+		spdlog::error(
+			"Estimated CPU RAM per node ({:d} MiB for {} ranks) exceeds the limit ({:d} MiB); the run may be OOM-killed.",
+			toMiB(perNode),
+			ranks_per_node,
+			toMiB(nodeLimit)
+		);
+		// The estimate is a heuristic (it does not model every ADIOS2 buffer or
+		// output writer), so warn instead of aborting a possibly valid run.
+	}
 	return true;
 }
 
@@ -1186,6 +1271,19 @@ void State<NSE>::SimInit()
 	timer_wait_io.reset();
 
 	timer_SimInit.start();
+
+#ifdef HAVE_MPI
+	if (nse.nproc > 1) {
+		const TNL::MPI::Comm local_comm =
+			TNL::MPI::Comm::split_type(nse.communicator, MPI_COMM_TYPE_SHARED, TNL::MPI::GetRank(nse.communicator), MPI_INFO_NULL);
+		ranksPerNode = local_comm.size();
+	}
+	else {
+		ranksPerNode = 1;
+	}
+#else
+	ranksPerNode = 1;
+#endif
 
 	bool local_estimate = estimateMemoryDemands();
 	bool global_result = TNL::MPI::reduce(local_estimate, MPI_LAND, nse.communicator);

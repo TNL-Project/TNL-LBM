@@ -12,6 +12,8 @@ set(unit_test_sources
     test_streaming_mpi_bc2d.cu
     test_streaming_mpi_bc3d.cu
     test_output_buffer_sync.cu
+    test_engine_options.cu
+    test_cgroup.cu
     doctest_main.cu
 )
 

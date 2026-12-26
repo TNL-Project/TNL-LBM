@@ -1,6 +1,7 @@
 #pragma once
 
 #include <any>
+#include <cstddef>
 #include <string>
 #include <map>
 #include <vector>
@@ -9,6 +10,8 @@
 #include <fmt/format.h>
 #include <spdlog/spdlog.h>
 #include <magic_enum/magic_enum.hpp>
+
+#include "EngineOptions.h"
 
 class DataManager
 {
@@ -34,23 +37,45 @@ public:
 		return pluginDataModelPath_;
 	}
 
-	// Prepare IO object without opening engine
-	void prepareIO(const std::string& ioName)
+	// Prepare IO object without opening engine.
+	// An empty configIOName creates a dynamic IO (named IO_<ioName>)
+	// that inherits the default engine/params when not config-declared.
+	// A non-empty configIOName reuses one fixed IO object of that name (e.g. "Checkpoint"),
+	// takes its parameters only from that <io> block (or ADIOS2 defaults),
+	// and enforces the checkpoint invariants:
+	// a BP-based (restartable) engine written synchronously.
+	void prepareIO(const std::string& ioName, const std::string& configIOName = "")
 	{
 		if (ios_.find(ioName) != ios_.end()) {
 			return;	 // Already prepared
 		}
-		adios2::IO io_handle = adios->DeclareIO(fmt::format("IO_{}", ioName));
-		if (! io_handle.InConfigFile()) {
-			io_handle.SetEngine(defaultIO.EngineType());
-			auto params = defaultIO.Parameters();
-			if (defaultIO.EngineType() == "plugin" && ! pluginDataModelPath_.empty()) {
-				params["DataModel"] = pluginDataModelPath_;
-			}
-			io_handle.SetParameters(params);
+		if (configIOName.empty()) {
+			ios_.emplace(ioName, makeIO(ioName));
 		}
-		ios_.emplace(ioName, io_handle);
+		else {
+			auto it = config_ios_.find(configIOName);
+			if (it == config_ios_.end()) {
+				it = config_ios_.emplace(configIOName, makeFixedIO(configIOName)).first;
+			}
+			ios_.emplace(ioName, it->second);
+		}
 		spdlog::info("Prepared IO for '{}' (variables can be defined now)", ioName);
+	}
+
+	EngineOptions getEngineOptions(const std::string& configIOName = "")
+	{
+		adios2::IO* io = nullptr;
+		if (configIOName.empty()) {
+			io = &defaultIO;
+		}
+		else {
+			auto it = config_ios_.find(configIOName);
+			if (it == config_ios_.end()) {
+				it = config_ios_.emplace(configIOName, makeFixedIO(configIOName)).first;
+			}
+			io = &it->second;
+		}
+		return EngineOptions::fromIO(*io);
 	}
 
 	// Open engine after variables are defined
@@ -64,7 +89,7 @@ public:
 		}
 
 		adios2::IO& io_ref = io_it->second;
-		const bool is_bp_engine = io_ref.EngineType().rfind("BP", 0) == 0;
+		const bool is_bp_engine = EngineOptions::isBP(io_ref.EngineType());
 
 		if (! is_bp_engine && mode == adios2::Mode::Append) {
 			mode = adios2::Mode::Write;
@@ -90,9 +115,9 @@ public:
 	}
 
 	// NOTE: this is an MPI collective function
-	void initEngine(const std::string& ioName, adios2::Mode mode = adios2::Mode::Write)
+	void initEngine(const std::string& ioName, adios2::Mode mode = adios2::Mode::Write, const std::string& configIOName = "")
 	{
-		prepareIO(ioName);
+		prepareIO(ioName, configIOName);
 		openEngine(ioName, mode);
 	}
 
@@ -377,8 +402,61 @@ public:
 	}
 
 private:
+	adios2::IO makeIO(const std::string& ioName)
+	{
+		adios2::IO io_handle = adios->DeclareIO(fmt::format("IO_{}", ioName));
+		if (! io_handle.InConfigFile()) {
+			io_handle.SetEngine(defaultIO.EngineType());
+			auto params = defaultIO.Parameters();
+			if (defaultIO.EngineType() == "plugin" && ! pluginDataModelPath_.empty()) {
+				params["DataModel"] = pluginDataModelPath_;
+			}
+			io_handle.SetParameters(params);
+		}
+		return io_handle;
+	}
+
+	adios2::IO makeFixedIO(const std::string& configIOName)
+	{
+		adios2::IO io_handle = adios->DeclareIO(configIOName);
+		if (! io_handle.InConfigFile()) {
+			// Independent of the default "Output" block: ADIOS2 defaults + BP.
+			io_handle.SetEngine("BP5");
+		}
+		// A checkpoint must be a restartable BP file written synchronously.
+		if (! EngineOptions::isBP(io_handle.EngineType())) {
+			io_handle.SetEngine("BP5");
+		}
+		// BP5 lowercases parameter keys when it parses them. Drop any case
+		// variant of the parameters forced below so a user value cannot win
+		// over the forced setting during that normalization.
+		bool hasCaseVariant = false;
+		for (const auto& entry : io_handle.Parameters()) {
+			const std::string lower = EngineOptions::lowerCase(entry.first);
+			if ((lower == "asyncwrite" && entry.first != "AsyncWrite") || (lower == "directio" && entry.first != "DirectIO")) {
+				hasCaseVariant = true;
+				break;
+			}
+		}
+		if (hasCaseVariant) {
+			adios2::Params kept;
+			for (const auto& entry : io_handle.Parameters()) {
+				const std::string lower = EngineOptions::lowerCase(entry.first);
+				if (lower != "asyncwrite" && lower != "directio") {
+					kept[entry.first] = entry.second;
+				}
+			}
+			io_handle.ClearParameters();
+			io_handle.SetParameters(kept);
+		}
+		io_handle.SetParameter("AsyncWrite", "false");
+		io_handle.SetParameter("DirectIO", "false");
+		return io_handle;
+	}
+
 	adios2::ADIOS* adios;
 	std::map<std::string, adios2::IO> ios_;
+	std::map<std::string, adios2::IO> config_ios_;
 	adios2::IO defaultIO;
 	std::map<std::string, adios2::Engine> engines_;
 	std::map<std::string, adios2::Mode> current_mode_;	// Track if in read or write mode
