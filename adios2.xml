@@ -16,7 +16,22 @@
             <!-- BP5 engine parameters -->
             <parameter key="AggregationType" value="TwoLevelShm"/>
             <parameter key="MaxShmSize" value="4GB"/>
-            <parameter key="AsyncWrite" value="true"/>
+            <!-- Kept off: the output path already overlaps I/O with computation via std::async,
+                 so there is no throughput gain.
+                 BP5 also buffers deferred Put data, raising peak RAM. -->
+            <parameter key="AsyncWrite" value="false"/>
+        </engine>
+    </io>
+
+    <io name="Checkpoint">
+        <!-- Self-contained: parameters for "Checkpoint" are NOT inherited from "Output".
+             Runtime additionally forces a BP engine with AsyncWrite/DirectIO disabled for this IO. -->
+        <engine type="BP5">
+            <parameter key="AggregationType" value="TwoLevelShm"/>
+            <parameter key="MaxShmSize" value="4GB"/>
+            <!-- Checkpoints are written and immediately finalized,
+                 so async I/O cannot overlap anything. -->
+            <parameter key="AsyncWrite" value="false"/>
         </engine>
     </io>
 </adios-config>

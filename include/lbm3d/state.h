@@ -116,6 +116,9 @@ struct State
 	std::future<void> pendingIO_;
 	bool asyncIOAllowed = true;
 	bool probe_needs_macro_on_host = true;
+	// Ranks sharing this node; filled by SimInit() so the virtual memory
+	// estimate does not need MPI collectives (0 means unknown, treated as 1).
+	int ranksPerNode = 0;
 	void waitForPendingIO();
 
 	// Timers for profiling
