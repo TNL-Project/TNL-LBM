@@ -36,12 +36,12 @@
 #include "lbm3d/d2q9/bc.h"
 #include "lbm3d/d2q9/col_srt.h"
 #include "lbm3d/d2q9/macro.h"
-#include "lbm3d/d2q9/streaming.h"
+#include "lbm3d/d2q9/streaming.h"  // IWYU pragma: keep
 
 #include "lbm3d/d3q27/bc.h"
 #include "lbm3d/d3q27/col_srt.h"
 #include "lbm3d/d3q27/macro.h"
-#include "lbm3d/d3q27/streaming.h"
+#include "lbm3d/d3q27/streaming.h"	// IWYU pragma: keep
 
 using TRAITS = Traits<double, double, int>;
 using SDirection = TNL::Containers::SyncDirection;
@@ -88,11 +88,11 @@ struct Test3D_Data : NSE_Data<TRAITS_, DFS_COUNT>
 
 using COLL2D = D2Q9_SRT<TRAITS>;
 template <typename STREAM>
-using CONFIG2D = LBM_CONFIG<TRAITS, D2Q9_KernelStruct, Test2D_Data, COLL2D, typename COLL2D::EQ, STREAM, D2Q9_BC_All, D2Q9_MACRO_Default<TRAITS>>;
+using CONFIG2D = LBM_CONFIG<TRAITS, D2Q9_KernelStruct, Test2D_Data, COLL2D, COLL2D::EQ, STREAM, D2Q9_BC_All, D2Q9_MACRO_Default<TRAITS>>;
 
 using COLL3D = D3Q27_SRT<TRAITS>;
 template <typename STREAM>
-using CONFIG3D = LBM_CONFIG<TRAITS, D3Q27_KernelStruct, Test3D_Data, COLL3D, typename COLL3D::EQ, STREAM, D3Q27_BC_All, D3Q27_MACRO_Default<TRAITS>>;
+using CONFIG3D = LBM_CONFIG<TRAITS, D3Q27_KernelStruct, Test3D_Data, COLL3D, COLL3D::EQ, STREAM, D3Q27_BC_All, D3Q27_MACRO_Default<TRAITS>>;
 
 // the shared collision kernel's configuration per lattice model: the
 // streaming member is never invoked inside it, so a single (arbitrary)
@@ -124,7 +124,12 @@ __global__ void cudaStreamingGather(
 	if (x >= end.x() || y >= end.y() || z >= end.z())
 		return;
 
-	idx xp, xm, yp, ym, zp, zm;
+	idx xp;
+	idx xm;
+	idx yp;
+	idx ym;
+	idx zp;
+	idx zm;
 	kernelInitIndices<NSE>(SD, distributed, x, y, z, xp, xm, yp, ym, zp, zm);
 
 	typename NSE::template KernelStruct<dreal> KS;
@@ -194,7 +199,12 @@ __global__ void cudaStreamingScatter(
 	for (int i = 0; i < NSE::Q; i++)
 		KS.f[i] = scratch[i * SD.XYZ + lin];
 
-	idx xp, xm, yp, ym, zp, zm;
+	idx xp;
+	idx xm;
+	idx yp;
+	idx ym;
+	idx zp;
+	idx zm;
 	kernelInitIndices<NSE>(SD, distributed, x, y, z, xp, xm, yp, ym, zp, zm);
 
 	NSE::STREAMING::postCollisionStreaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
@@ -213,7 +223,12 @@ static void unfusedStep(LBM<NSE>& nse, const std::vector<typename COLL_NSE::DATA
 	using bool3d = typename NSE::TRAITS::bool3d;
 
 	constexpr SDirection boundary_directions[] = {
-		SDirection::Bottom, SDirection::Top, SDirection::Back, SDirection::Front, SDirection::Left, SDirection::Right
+		SDirection::Bottom,
+		SDirection::Top,
+		SDirection::Back,
+		SDirection::Front,
+		SDirection::Left,
+		SDirection::Right,
 	};
 
 	auto launch_region = [&](std::size_t i, SDirection direction)
@@ -349,7 +364,12 @@ __global__ void cudaGatherBC(
 
 	const map_t gi_map = SD.map(x, y, z);
 
-	idx xp, xm, yp, ym, zp, zm;
+	idx xp;
+	idx xm;
+	idx yp;
+	idx ym;
+	idx zp;
+	idx zm;
 	kernelInitIndices<NSE>(SD, distributed, x, y, z, xp, xm, yp, ym, zp, zm);
 
 	typename NSE::template KernelStruct<dreal> KS;
@@ -422,7 +442,12 @@ __global__ void cudaScatterBC(
 	typename NSE::template KernelStruct<dreal> KS;
 	scratchLoadKS<NSE>(scratch, KS, lin, SD.XYZ);
 
-	idx xp, xm, yp, ym, zp, zm;
+	idx xp;
+	idx xm;
+	idx yp;
+	idx ym;
+	idx zp;
+	idx zm;
 	kernelInitIndices<NSE>(SD, distributed, x, y, z, xp, xm, yp, ym, zp, zm);
 
 	NSE::BC::postCollision(SD, KS, gi_map, xm, x, xp, ym, y, yp, zm, z, zp);
@@ -456,7 +481,12 @@ cudaOutflowPass(typename NSE::DATA SD, typename NSE::TRAITS::idx3d offset, typen
 	if (! NSE::BC::isOutflowPassBC(gi_map))
 		return;
 
-	idx xp, xm, yp, ym, zp, zm;
+	idx xp;
+	idx xm;
+	idx yp;
+	idx ym;
+	idx zp;
+	idx zm;
 	kernelInitIndices<NSE>(SD, distributed, x, y, z, xp, xm, yp, ym, zp, zm);
 
 	typename NSE::template KernelStruct<dreal> KS;
@@ -481,7 +511,12 @@ static void unfusedStepWithBC(LBM<NSE>& nse, const std::vector<typename COLL_NSE
 	using bool3d = typename NSE::TRAITS::bool3d;
 
 	constexpr SDirection boundary_directions[] = {
-		SDirection::Bottom, SDirection::Top, SDirection::Back, SDirection::Front, SDirection::Left, SDirection::Right
+		SDirection::Bottom,
+		SDirection::Top,
+		SDirection::Back,
+		SDirection::Front,
+		SDirection::Left,
+		SDirection::Right,
 	};
 
 	// outflow pass on the finalized previous-phase state, before the main launch
@@ -614,7 +649,7 @@ static std::vector<double> snapshotMacro(const LBM_BLOCK<NSE>& block)
 	return out;
 }
 
-static void checkSnapshotBitwiseMatch(const char* tag, const std::vector<double>& candidate, const std::vector<double>& reference)
+inline void checkSnapshotBitwiseMatch(const char* tag, const std::vector<double>& candidate, const std::vector<double>& reference)
 {
 	INFO("pattern: ", tag);
 	REQUIRE(candidate.size() == reference.size());
@@ -738,7 +773,7 @@ template <typename COLL_NSE, typename REF, typename... CANDS>
 static void checkTGV(const char* model_tag, const TGVSetup& setup, std::initializer_list<const char*> pattern_tags)
 {
 	const std::vector<double> reference = runTGV<REF, COLL_NSE>(fmt::format("{}_ab_pull", model_tag), setup);
-	auto tag = pattern_tags.begin();
+	const auto* tag = pattern_tags.begin();
 	using expand = int[];
 	(void) expand{
 		0, (checkSnapshotBitwiseMatch(*tag, runTGV<CANDS, COLL_NSE>(fmt::format("{}_{}", model_tag, *tag), setup), reference), tag++, 0)...
@@ -906,7 +941,7 @@ template <typename COLL_NSE, typename REF, typename... CANDS>
 static void checkChannel(const char* model_tag, const ChannelSetup& setup, std::initializer_list<const char*> pattern_tags)
 {
 	const std::vector<double> reference = runChannel<REF, COLL_NSE>(fmt::format("{}_ab_pull", model_tag), setup);
-	auto tag = pattern_tags.begin();
+	const auto* tag = pattern_tags.begin();
 	using expand = int[];
 	(void) expand{
 		0, (checkSnapshotBitwiseMatch(*tag, runChannel<CANDS, COLL_NSE>(fmt::format("{}_{}", model_tag, *tag), setup), reference), tag++, 0)...
@@ -939,7 +974,7 @@ inline const char* frame0VariableName(int m)
 // config, like State's adios does; write the minimal BP5 config in the
 // current working directory on rank 0 (all ranks must see it before the
 // ADIOS object is constructed)
-static inline void writeFrame0AdiosConfig(const std::string& config_path = "adios2-unitmpi.xml")
+inline void writeFrame0AdiosConfig(const std::string& config_path = "adios2-unitmpi.xml")
 {
 	bool is_rank0 = true;
 #ifdef HAVE_MPI
@@ -983,13 +1018,19 @@ static std::vector<double> frame0RoundTrip(LBM<NSE>& nse, const std::string& ioN
 	// the production block-selection layout (State::predefine3D): global
 	// shape, this block's offset and extent, (z, y, x) ordering
 	const adios2::Dims shape{
-		static_cast<std::size_t>(block.global.z()), static_cast<std::size_t>(block.global.y()), static_cast<std::size_t>(block.global.x())
+		static_cast<std::size_t>(block.global.z()),
+		static_cast<std::size_t>(block.global.y()),
+		static_cast<std::size_t>(block.global.x()),
 	};
 	const adios2::Dims start{
-		static_cast<std::size_t>(block.offset.z()), static_cast<std::size_t>(block.offset.y()), static_cast<std::size_t>(block.offset.x())
+		static_cast<std::size_t>(block.offset.z()),
+		static_cast<std::size_t>(block.offset.y()),
+		static_cast<std::size_t>(block.offset.x()),
 	};
 	const adios2::Dims count{
-		static_cast<std::size_t>(block.local.z()), static_cast<std::size_t>(block.local.y()), static_cast<std::size_t>(block.local.x())
+		static_cast<std::size_t>(block.local.z()),
+		static_cast<std::size_t>(block.local.y()),
+		static_cast<std::size_t>(block.local.x()),
 	};
 	const std::size_t cell_count = count[0] * count[1] * count[2];
 	REQUIRE(memory.size() == NSE::MACRO::N * cell_count);
@@ -1089,7 +1130,7 @@ template <typename REF, typename... CANDS>
 static void checkFrame0(const char* model_tag, const TGVSetup& setup, std::initializer_list<const char*> pattern_tags)
 {
 	const std::vector<double> reference = runFrame0<REF>(fmt::format("{}_ab_pull", model_tag), setup);
-	auto tag = pattern_tags.begin();
+	const auto* tag = pattern_tags.begin();
 	using expand = int[];
 	(void) expand{0, (checkSnapshotBitwiseMatch(*tag, runFrame0<CANDS>(fmt::format("{}_{}", model_tag, *tag), setup), reference), tag++, 0)...};
 }
