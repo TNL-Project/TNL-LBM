@@ -266,7 +266,7 @@ if(TNL_LBM_BUILD_PYTHON AND NOT TNL_LBM_BUILD_HIP)
     FetchContent_Declare(nanobind GIT_REPOSITORY https://github.com/wjakob/nanobind.git GIT_TAG v3.1.0 SYSTEM FIND_PACKAGE_ARGS)
     FetchContent_MakeAvailable(nanobind)
 
-    FetchContent_Declare(PyTNL GIT_REPOSITORY https://gitlab.com/tnl-project/pytnl.git GIT_TAG 0.0.13 SYSTEM FIND_PACKAGE_ARGS)
+    FetchContent_Declare(PyTNL GIT_REPOSITORY https://gitlab.com/tnl-project/pytnl.git GIT_TAG 0.0.14 SYSTEM FIND_PACKAGE_ARGS)
     set(PyTNL_EXPORT_INTERFACE_TARGETS ON) # needed for adding to the interface target
     FetchContent_MakeAvailable(PyTNL)
 endif()
