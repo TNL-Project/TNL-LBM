@@ -68,10 +68,16 @@ if(MPI_FOUND AND TNL_LBM_USE_MPI)
 endif()
 
 # clangd support: same trick as the main include/CMakeLists.txt
-# Emit real compile_commands.json entries for the py_* wrapper headers,
-# which need the nanobind and CPython include paths that are not part of the TNL_LBM interface.
+# Emit real compile_commands.json entries for the binding headers (py_* wrappers and
+# typedefs.h), which need the PyTNL/nanobind and CPython include paths that are not part of
+# the TNL_LBM interface.
 if(CMAKE_EXPORT_COMPILE_COMMANDS)
-    file(GLOB tnl_lbm_clangd_py_headers CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/include/lbm3d/py_*.h")
+    file(
+        GLOB tnl_lbm_clangd_py_headers
+        CONFIGURE_DEPENDS
+        "${PROJECT_SOURCE_DIR}/include/lbm3d/py_*.h"
+        "${PROJECT_SOURCE_DIR}/pytnl_lbm/typedefs.h"
+    )
     add_library(tnl_lbm_clangd_py_headers OBJECT EXCLUDE_FROM_ALL ${tnl_lbm_clangd_py_headers})
     foreach(header_file IN LISTS tnl_lbm_clangd_py_headers)
         if(TNL_LBM_BUILD_CUDA)
