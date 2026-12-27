@@ -40,6 +40,14 @@ typos:
   script:
     - typos --color always --sort
 
+shellcheck:
+  stage: lint
+  image: "quay.io/archlinux/archlinux:base"
+  before_script:
+    - pacman -Syu --needed --noconfirm just shellcheck
+  script:
+    - just check-recipes
+
 check format:
   stage: lint
   image: "quay.io/archlinux/archlinux:base"
