@@ -178,8 +178,16 @@ pytest --build-dir build-ab
 # Python bindings (after build)
 PYTHONPATH=build/pytnl_lbm python -c "import pytnl_lbm"
 
-# Spell-check (CI lint job)
-typos --color always --sort
+# Spell-check
+just check-typos
+
+# Lint library and test headers and simulation sources with clangd-tidy (CI lint job).
+# Header inputs are compile_commands.json-driven: include/, pytnl_lbm/ and tests/
+# headers (py_*.h need TNL_LBM_BUILD_PYTHON=ON, sim_adjoint/ headers are not linted directly).
+just check-clangd-tidy
+
+# Shellcheck inline justfile recipes (CI lint job)
+just check-recipes
 ```
 
 ## STREAMING PATTERN SELECTION (TNL_LBM_STREAMING_PATTERN)
