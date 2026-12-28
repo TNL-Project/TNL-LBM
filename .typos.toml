@@ -24,3 +24,7 @@ extend-ignore-re = [
 TKE = "TKE"  # acronym
 ND = "ND"  # ignore "ND" -> "AND" hint
 tak = "tak"  # Czech word
+iy = "iy"  # math index (c_{i,y})
+iz = "iz"  # math index (c_{i,z})
+Comput = "Comput"  # journal abbreviation (J. Comput. Phys.)
+Hanel = "Hanel"  # surname (Hänel)
