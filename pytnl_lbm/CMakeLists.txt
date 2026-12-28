@@ -45,8 +45,8 @@ add_custom_command(
     OUTPUT "${pytnl_lbm_stub}"
     COMMAND
         ${CMAKE_COMMAND} -E env PYTHONPATH=$<TARGET_FILE_DIR:pytnl_lbm>${pytnl_stub_pythonpath} OMPI_MCA_accelerator=null
-        ${Python_EXECUTABLE} ${NB_STUBGEN} -q -r -m pytnl_lbm -i $<TARGET_FILE_DIR:pytnl_lbm> -i $<TARGET_FILE_DIR:pytnl_lbm>/..
-        ${pytnl_stub_inputs} -O ${CMAKE_CURRENT_BINARY_DIR}
+        ${Python_EXECUTABLE} ${NB_STUBGEN} -q -r -P -m pytnl_lbm -i $<TARGET_FILE_DIR:pytnl_lbm> -i
+        $<TARGET_FILE_DIR:pytnl_lbm>/.. ${pytnl_stub_inputs} -O ${CMAKE_CURRENT_BINARY_DIR}
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
     DEPENDS pytnl_lbm "${NB_STUBGEN}"
 )

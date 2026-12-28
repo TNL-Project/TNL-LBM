@@ -1,12 +1,10 @@
-# pyright: reportAttributeAccessIssue=false
-# The Lattice.global_ attribute is missing in the generated .pyi stub:
-# nanobind stubgen cannot express its C++ dependent member type.
 import argparse
 import sys
 from pathlib import Path
 
 import numpy as np
 import pytnl
+import pytnl._containers
 from mpi4py import MPI
 
 PROJECT_DIR = Path(__file__).parent.parent
