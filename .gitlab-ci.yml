@@ -3,8 +3,8 @@
 .project-setup: &project-setup
   # make sure that $PATH and other essential variables are set correctly
   - source /etc/profile
-  # extra dependencies for python bindings
-  - pacman -Suy --needed --noconfirm python-mpi4py
+  # extra dependencies for project build
+  - pacman -Suy --needed --noconfirm just python-mpi4py
 
 default:
   interruptible: true
@@ -77,16 +77,17 @@ pyright check:
   before_script:
     - *project-setup
     # runtime dependencies of scripts and tests that pyright must resolve
-    - pacman -Suy --needed --noconfirm just pyright
-      python-cuda-bindings
+    - pacman -Suy --needed --noconfirm pyright
+      python-cuda-bindings python-pytnl
       python-httpx python-plotly python-streamlit python-tabulate
     # see comment about --overwrite for paraview in build_CUDA
     - pacman -Suy --needed --noconfirm --overwrite 'usr/lib/libGLX_indirect.so*' paraview
   script:
-    # the pytnl_lbm stubs in build/pytnl_lbm and the pytnl package built by
-    # FetchContent in build/_deps/pytnl-build/src are needed for pyright to
-    # resolve the bindings
-    - just configure
+    # system PyTNL's config calls find_package(TNL) although TNL::TNL is already
+    # defined by FetchContent, so provide a module-mode shim for that lookup
+    - mkdir -p build
+    - printf 'set(TNL_FOUND TRUE)\n' > build/FindTNL.cmake
+    - CMAKE_MODULE_PATH="$PWD/build" just configure
     - just build pytnl_lbm
     - just check-typing
 
@@ -94,7 +95,7 @@ clangd-tidy:
   stage: lint
   before_script:
     - *project-setup
-    - pacman -Suy --needed --noconfirm just clang clangd-tidy
+    - pacman -Suy --needed --noconfirm clang clangd-tidy
   script:
     - just check-clangd-tidy
 
@@ -104,16 +105,20 @@ build_CUDA:
     matrix:
       - CMAKE_BUILD_TYPE: ["Release", "Debug"]
         TNL_LBM_STREAMING_PATTERN: ["AB_PULL", "AB_PUSH", "AA", "ESO_PULL", "ESO_PUSH", "ESO_TWIST"]
-  script:
-    # extra dependencies for the test suite
+  before_script:
+    - *project-setup
+    - pacman -Suy --needed --noconfirm python-pytest python-cuda-bindings python-pytnl python-pytnl-cuda
     # ParaView provides the libcatalyst-paraview.so implementation required by the inline Catalyst plugin test.
     # --overwrite is needed because the NVIDIA CDI runtime creates a symlink for libGLX_indirect.so.0 to libGLX_nvidia.so,
     # which otherwise conflicts with the mesa dependency of paraview.
-    - pacman -Suy --needed --noconfirm --overwrite 'usr/lib/libGLX_indirect.so*' paraview python-pytest python-cuda-bindings
-    - cmake -B build -S . -G Ninja
-            -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
-            -DTNL_LBM_STREAMING_PATTERN=${TNL_LBM_STREAMING_PATTERN}
-    - cmake --build build
+    - pacman -Suy --needed --noconfirm --overwrite 'usr/lib/libGLX_indirect.so*' paraview
+  script:
+    # system PyTNL's config calls find_package(TNL) although TNL::TNL is already
+    # defined by FetchContent, so provide a module-mode shim for that lookup
+    - mkdir -p build
+    - printf 'set(TNL_FOUND TRUE)\n' > build/FindTNL.cmake
+    - CMAKE_MODULE_PATH="$PWD/build" just configure
+    - just build
     # pytest test suite
     - pytest
   variables:
@@ -128,9 +133,8 @@ build_HIP:
     matrix:
       - CMAKE_BUILD_TYPE: ["Release", "Debug"]
   script:
-    - cmake -B build -S . -G Ninja
-            -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
-    - cmake --build build
+    - just configure
+    - just build
   variables:
     # ROCm builds run on runners with AMD GPU passthrough
     OMPI_MCA_accelerator: "rocm"
