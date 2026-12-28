@@ -101,9 +101,10 @@ class StateLocal(State):
             return hmacro_np[macro, :, :, :]
 
         writer.write("lbm_density", get_macro_view(self.nse.MACRO.e_rho), begin, end)
-        writer.write("velocity_x", get_macro_view(self.nse.MACRO.e_vx), begin, end)
-        writer.write("velocity_y", get_macro_view(self.nse.MACRO.e_vy), begin, end)
-        writer.write("velocity_z", get_macro_view(self.nse.MACRO.e_vz), begin, end)
+        velocity_scale = self.nse.lat.lbm2physVelocity(1.0)
+        writer.write("velocity_x", get_macro_view(self.nse.MACRO.e_vx), velocity_scale, begin, end)
+        writer.write("velocity_y", get_macro_view(self.nse.MACRO.e_vy), velocity_scale, begin, end)
+        writer.write("velocity_z", get_macro_view(self.nse.MACRO.e_vz), velocity_scale, begin, end)
 
     def updateKernelVelocities(self) -> None:
         for block in self.nse.blocks:

@@ -11,6 +11,7 @@ void _uniformDataWriterWrite(
 	const std::string& varName,
 	const xyz_ndarray& src,
 	typename TRAITS::idx3d src_shape,
+	typename TRAITS::dreal scale,
 	typename TRAITS::idx3d begin,
 	typename TRAITS::idx3d end
 )
@@ -49,7 +50,7 @@ void _uniformDataWriterWrite(
 		varName,
 		[&](idx x, idx y, idx z) -> dreal
 		{
-			return src(x, y, z);
+			return scale * static_cast<dreal>(src(x, y, z));
 		},
 		begin,
 		end
@@ -94,7 +95,7 @@ void export_UniformDataWriter(nb::module_& m, const char* name)
 				[](UniformDataWriter& self, const std::string& varName, const xyz_ndarray& src, idx3d begin, idx3d end)
 				{
 					idx3d src_shape{idx(src.shape(0)), idx(src.shape(1)), idx(src.shape(2))};
-					_uniformDataWriterWrite(self, varName, src, src_shape, begin, end);
+					_uniformDataWriterWrite(self, varName, src, src_shape, dreal(1), begin, end);
 				},
 				nb::arg("varName"),
 				nb::arg("src"),
@@ -103,13 +104,39 @@ void export_UniformDataWriter(nb::module_& m, const char* name)
 			)
 			.def(
 				"write",
-				[](UniformDataWriter& self, const std::string& varName, const special_macro_view_t& src, idx3d begin, idx3d end)
+				[](UniformDataWriter& self, const std::string& varName, const xyz_ndarray& src, dreal scale, idx3d begin, idx3d end)
 				{
-					idx3d src_shape{src.getSizes()[0], src.getSizes()[1], src.getSizes()[2]};
-					_uniformDataWriterWrite(self, varName, src, src_shape, begin, end);
+					idx3d src_shape{idx(src.shape(0)), idx(src.shape(1)), idx(src.shape(2))};
+					_uniformDataWriterWrite(self, varName, src, src_shape, scale, begin, end);
 				},
 				nb::arg("varName"),
 				nb::arg("src"),
+				nb::arg("scale"),
+				nb::arg("begin"),
+				nb::arg("end")
+			)
+			.def(
+				"write",
+				[](UniformDataWriter& self, const std::string& varName, const special_macro_view_t& src, idx3d begin, idx3d end)
+				{
+					idx3d src_shape{src.getSizes()[0], src.getSizes()[1], src.getSizes()[2]};
+					_uniformDataWriterWrite(self, varName, src, src_shape, dreal(1), begin, end);
+				},
+				nb::arg("varName"),
+				nb::arg("src"),
+				nb::arg("begin"),
+				nb::arg("end")
+			)
+			.def(
+				"write",
+				[](UniformDataWriter& self, const std::string& varName, const special_macro_view_t& src, dreal scale, idx3d begin, idx3d end)
+				{
+					idx3d src_shape{src.getSizes()[0], src.getSizes()[1], src.getSizes()[2]};
+					_uniformDataWriterWrite(self, varName, src, src_shape, scale, begin, end);
+				},
+				nb::arg("varName"),
+				nb::arg("src"),
+				nb::arg("scale"),
 				nb::arg("begin"),
 				nb::arg("end")
 			)
