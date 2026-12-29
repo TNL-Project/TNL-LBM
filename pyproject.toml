@@ -29,6 +29,9 @@ extraPaths = [
 [tool.pytest]
 addopts = ["--strict-markers"]
 log_level = "INFO"
+markers = [
+  "slow: long-running simulation regression tests (skipped in Debug CI jobs)",
+]
 minversion = "9.0"
 tmp_path_retention_policy = "failed"
 

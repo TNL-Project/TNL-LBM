@@ -28,6 +28,8 @@ from tests.regression.test_d3q27_nse import TestSim2Forcing as _TestSim2Forcing
 if TYPE_CHECKING:
     import pathlib
 
+pytestmark = pytest.mark.slow
+
 # GEO enum values (must match include/lbm3d/d2q9/bc.h)
 GEO2D_WALL = 1
 GEO2D_INFLOW_LEFT = 3

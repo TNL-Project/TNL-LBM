@@ -120,7 +120,12 @@ build_CUDA:
     - CMAKE_MODULE_PATH="$PWD/build" just configure
     - just build
     # pytest test suite
-    - pytest
+    - |
+      if [ "$CMAKE_BUILD_TYPE" = "Debug" ]; then
+        pytest -m "not slow"
+      else
+        pytest
+      fi
   variables:
     # CUDA builds run on runners with GPU passthrough
     OMPI_MCA_accelerator: "cuda"

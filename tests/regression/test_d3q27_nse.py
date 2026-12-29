@@ -37,6 +37,8 @@ from tests.regression.bp5 import read_last_step
 if TYPE_CHECKING:
     import pathlib
 
+pytestmark = pytest.mark.slow
+
 # D3Q27 GEO enum (must match include/lbm3d/d3q27/bc.h)
 GEO_WALL = 1
 GEO_INFLOW_MOMENT = 3
