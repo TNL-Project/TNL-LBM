@@ -98,6 +98,8 @@ clangd-tidy:
     - pacman -Suy --needed --noconfirm clang clangd-tidy
   script:
     - just check-clangd-tidy
+  variables:
+    SCHEDULER_PARAMETERS: "--comment=jacamar-cpu-8-16"
 
 build_CUDA:
   stage: build
@@ -129,7 +131,7 @@ build_CUDA:
   variables:
     # CUDA builds run on runners with GPU passthrough
     OMPI_MCA_accelerator: "cuda"
-    SCHEDULER_PARAMETERS: "--gres=gpu:1"
+    SCHEDULER_PARAMETERS: "--comment=jacamar-cpu-8-16 --gres=gpu:1"
 
 build_HIP:
   stage: build
@@ -143,7 +145,7 @@ build_HIP:
   variables:
     # ROCm builds run on runners with AMD GPU passthrough
     OMPI_MCA_accelerator: "rocm"
-    SCHEDULER_PARAMETERS: "--gres=amdgpu:1"
+    SCHEDULER_PARAMETERS: "--comment=jacamar-cpu-8-16 --gres=amdgpu:1"
 
 build_without_MPI:
   stage: build
