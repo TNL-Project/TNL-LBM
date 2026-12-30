@@ -60,7 +60,7 @@ struct D3Q27_BC_All
 
 	__cuda_callable__ static bool isOutflowPassBC(map_t mapgi)
 	{
-		return mapgi == GEO_OUTFLOW_RIGHT || mapgi == GEO_OUTFLOW_RIGHT_INTERP;
+		return mapgi == GEO_OUTFLOW_EQ || mapgi == GEO_OUTFLOW_RIGHT || mapgi == GEO_OUTFLOW_RIGHT_INTERP;
 	}
 
 	// interior side of a boundary region: fluid, or symmetry (which acts as a
@@ -112,6 +112,14 @@ struct D3Q27_BC_All
 	{
 		const int face = detectBCFace(SD, xm, x, xp, ym, y, yp, zm, z, zp);
 		switch (mapgi) {
+			case GEO_OUTFLOW_EQ:
+				STREAMING::streaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
+				applySymmetryCorner(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
+				COLL::computeDensityAndVelocity(KS);
+				KS.rho = 1;
+				COLL::setEquilibrium(KS);
+				STREAMING::postCollisionStreaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
+				break;
 			case GEO_OUTFLOW_RIGHT:
 				STREAMING::streamingOutflow(SD, KS, face, xm, x, xp, ym, y, yp, zm, z, zp);
 				applySymmetryCorner(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
@@ -489,12 +497,6 @@ struct D3Q27_BC_All
 					COLL::setEquilibrium(KS);
 					break;
 				}
-			case GEO_OUTFLOW_EQ:
-				applySymmetryCorner(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
-				COLL::computeDensityAndVelocity(KS);
-				KS.rho = 1;
-				COLL::setEquilibrium(KS);
-				break;
 			case GEO_WALL:
 				// does not affect the computation, only the output
 				KS.rho = 1;
