@@ -103,6 +103,11 @@ CUDA_HOSTDEV void LBMKernel(
 
 	map_t gi_map = SD.map(x, y, z);
 
+	// outflow BCs are authored by cudaLBMKernelOutflow before this launch
+	if constexpr (NSE::BC::use_outflow_pass)
+		if (NSE::BC::isOutflowPassBC(gi_map))
+			return;
+
 	idx xp;
 	idx xm;
 	idx yp;
@@ -124,11 +129,7 @@ CUDA_HOSTDEV void LBMKernel(
 		NSE::COLL::collision(KS);
 	NSE::BC::postCollision(SD, KS, gi_map, xm, x, xp, ym, y, yp, zm, z, zp);
 
-	bool skip_macro = false;
-	// macro of outflow cells is authored by the outflow pass
-	if constexpr (NSE::BC::use_outflow_pass)
-		skip_macro = NSE::BC::isOutflowPassBC(gi_map);
-	if (output_macro && ! skip_macro)
+	if (output_macro)
 		NSE::MACRO::outputMacro(SD, KS, x, y, z);
 }
 
@@ -242,19 +243,32 @@ CUDA_HOSTDEV void LBMKernel(
 	// NSE part
 	typename NSE::template KernelStruct<dreal> NSE_KS;
 
-	// copy quantities
-	NSE::MACRO::copyQuantities(NSE_SD, NSE_KS, x, y, z);
+	bool nse_pass_cell = false;
+	if constexpr (NSE::BC::use_outflow_pass)
+		nse_pass_cell = NSE::BC::isOutflowPassBC(NSE_mapgi);
 
-	// optional computation of the forcing term (e.g. for the non-Newtonian model)
-	NSE::MACRO::template computeForcing<typename NSE::BC>(NSE_SD, NSE_KS, xm, x, xp, ym, y, yp, zm, z, zp);
+	if (! nse_pass_cell) {
+		// copy quantities
+		NSE::MACRO::copyQuantities(NSE_SD, NSE_KS, x, y, z);
 
-	NSE::BC::preCollision(NSE_SD, NSE_KS, NSE_mapgi, xm, x, xp, ym, y, yp, zm, z, zp);
-	if (NSE::BC::doCollision(NSE_mapgi))
-		NSE::COLL::collision(NSE_KS);
-	NSE::BC::postCollision(NSE_SD, NSE_KS, NSE_mapgi, xm, x, xp, ym, y, yp, zm, z, zp);
+		// optional computation of the forcing term (e.g. for the non-Newtonian model)
+		NSE::MACRO::template computeForcing<typename NSE::BC>(NSE_SD, NSE_KS, xm, x, xp, ym, y, yp, zm, z, zp);
 
-	if (output_macro)
-		NSE::MACRO::outputMacro(NSE_SD, NSE_KS, x, y, z);
+		NSE::BC::preCollision(NSE_SD, NSE_KS, NSE_mapgi, xm, x, xp, ym, y, yp, zm, z, zp);
+		if (NSE::BC::doCollision(NSE_mapgi))
+			NSE::COLL::collision(NSE_KS);
+		NSE::BC::postCollision(NSE_SD, NSE_KS, NSE_mapgi, xm, x, xp, ym, y, yp, zm, z, zp);
+
+		if (output_macro)
+			NSE::MACRO::outputMacro(NSE_SD, NSE_KS, x, y, z);
+	}
+	else if constexpr (NSE::MACRO::N > 0) {
+		// pass kernel authored macro for ADE velocity coupling
+		NSE_KS.rho = NSE_SD.macro(NSE::MACRO::e_rho, x, y, z);
+		NSE_KS.vx = NSE_SD.macro(NSE::MACRO::e_vx, x, y, z);
+		NSE_KS.vy = NSE_SD.macro(NSE::MACRO::e_vy, x, y, z);
+		NSE_KS.vz = NSE_SD.macro(NSE::MACRO::e_vz, x, y, z);
+	}
 
 	// ADE part
 	typename ADE::template KernelStruct<dreal> ADE_KS;

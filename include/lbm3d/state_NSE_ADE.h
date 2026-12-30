@@ -190,6 +190,20 @@ struct State_NSE_ADE : State<NSE>
 	#ifdef HAVE_MPI
 		if (nse.nproc == 1) {
 	#endif
+			if constexpr (NSE::BC::use_outflow_pass) {
+				for (auto& block : nse.blocks) {
+					for (const auto& box : block.outflow_boxes) {
+						const auto direction = TNL::Containers::SyncDirection::None;
+						TNL::Backend::LaunchConfiguration launch_config;
+						launch_config.blockSize = block.computeData.at(direction).blockSize;
+						launch_config.gridSize = block.getCudaGridSize(box.end - box.begin, launch_config.blockSize);
+						TNL::Backend::launchKernelAsync(
+							cudaLBMKernelOutflow<NSE>, launch_config, block.data, box.begin, box.end, block.is_distributed(), true
+						);
+					}
+				}
+				TNL::Backend::streamSynchronize(nullptr);
+			}
 			for (std::size_t b = 0; b < nse.blocks.size(); b++) {
 				auto& block_nse = nse.blocks[b];
 				auto& block_ade = ade.blocks[b];
@@ -216,6 +230,23 @@ struct State_NSE_ADE : State<NSE>
 	#ifdef HAVE_MPI
 		}
 		else {
+			if constexpr (NSE::BC::use_outflow_pass) {
+				for (auto& block : nse.blocks) {
+					for (const auto& box : block.outflow_boxes) {
+						const auto direction = TNL::Containers::SyncDirection::None;
+						TNL::Backend::LaunchConfiguration launch_config;
+						launch_config.blockSize = block.computeData.at(direction).blockSize;
+						launch_config.gridSize = block.getCudaGridSize(box.end - box.begin, launch_config.blockSize);
+						launch_config.stream = block.computeData.at(direction).stream;
+						TNL::Backend::launchKernelAsync(
+							cudaLBMKernelOutflow<NSE>, launch_config, block.data, box.begin, box.end, block.is_distributed(), true
+						);
+					}
+				}
+				for (auto& block : nse.blocks)
+					TNL::Backend::streamSynchronize(block.computeData.at(TNL::Containers::SyncDirection::None).stream);
+			}
+
 			const auto boundary_directions = {
 				TNL::Containers::SyncDirection::Bottom,
 				TNL::Containers::SyncDirection::Top,
@@ -297,6 +328,18 @@ struct State_NSE_ADE : State<NSE>
 		}
 	#endif
 #else
+		if constexpr (NSE::BC::use_outflow_pass) {
+			for (auto& block : nse.blocks) {
+				for (const auto& box : block.outflow_boxes) {
+	#pragma omp parallel for schedule(static) collapse(2)
+					for (idx x = box.begin.x(); x < box.end.x(); x++)
+						for (idx z = box.begin.z(); z < box.end.z(); z++)
+							for (idx y = box.begin.y(); y < box.end.y(); y++) {
+								LBMKernelOutflow<NSE>(block.data, x, y, z, block.is_distributed(), true);
+							}
+				}
+			}
+		}
 		for (std::size_t b = 0; b < nse.blocks.size(); b++) {
 			auto& block_nse = nse.blocks[b];
 			auto& block_ade = ade.blocks[b];
