@@ -41,17 +41,34 @@ NB_MODULE(pytnl_lbm, m)
 	export_counter<float>(m, "counter_float");
 	export_counter<double>(m, "counter_double");
 
-	export_LBM_Data<SP_D3Q27_CUM_ConstInflow>(m, "LBM_Data_SP_D3Q27_CUM_ConstInflow");
-	export_LBM_BLOCK<SP_D3Q27_CUM_ConstInflow>(m, "LBM_BLOCK_SP_D3Q27_CUM_ConstInflow");
-	export_LBM<SP_D3Q27_CUM_ConstInflow>(m, "LBM_SP_D3Q27_CUM_ConstInflow");
-	export_State<SP_D3Q27_CUM_ConstInflow>(m, "State_SP_D3Q27_CUM_ConstInflow");
 	export_UniformDataWriter<TRAITS>(m, "UniformDataWriter");
 
-	// inlet-region-capable instantiation: the macro arrays, the lattice, the
-	// UniformDataWriter and getMacroView resolve to the same TRAITS-based
-	// types already exported above, only the config-specific classes and the
-	// inlet regions management are new (execute registers an overload dispatched
-	// on the state's type)
+	using macro_indexer_t = TRAITS::__hmacro_array_t::IndexerType;
+	using local_hmacro_array_t = TRAITS::__hmacro_array_t;
+	using local_dmacro_array_t = TRAITS::__dmacro_array_t;
+	export_NDArrayIndexer<macro_indexer_t>(m, "macro_indexer_SP");
+	export_NDArray<local_hmacro_array_t>(m, "hmacro_array_SP");
+	export_NDArray<local_dmacro_array_t>(m, "dmacro_array_SP");
+	export_NDArray<local_hmacro_array_t::ViewType>(m, "hmacro_view_SP");
+	export_NDArray<local_dmacro_array_t::ViewType>(m, "dmacro_view_SP");
+
+	m.def("getMacroView", getMacroView<TRAITS, TRAITS::hmacro_array_t>);
+
+#ifdef HAVE_MPI
+	using hmacro_array_t = TRAITS::hmacro_array_t;
+	using dmacro_array_t = TRAITS::dmacro_array_t;
+	export_DistributedNDArray<hmacro_array_t>(m, "dist_hmacro_array_SP");
+	export_DistributedNDArray<dmacro_array_t>(m, "dist_dmacro_array_SP");
+
+	// special subarray view used in outputData
+	using special_macro_view_t = decltype(getMacroView<TRAITS, TRAITS::hmacro_array_t>(TRAITS::hmacro_array_t(), 0));
+	export_DistributedNDArray<special_macro_view_t>(m, "macro_view_SP");
+
+	m.def("getLocalMacroView", getLocalMacroView<hmacro_array_t>);
+#endif
+
+	// The D3Q27 cumulant configuration carries inlet-region-capable DATA,
+	// its unfinalized base-velocity fallback also covers uniform inflow.
 	export_LBM_Data<SP_D3Q27_CUM_InletRegions>(m, "LBM_Data_SP_D3Q27_CUM_InletRegions");
 	export_LBM_BLOCK<SP_D3Q27_CUM_InletRegions>(m, "LBM_BLOCK_SP_D3Q27_CUM_InletRegions");
 	export_LBM<SP_D3Q27_CUM_InletRegions>(m, "LBM_SP_D3Q27_CUM_InletRegions");
@@ -61,31 +78,5 @@ NB_MODULE(pytnl_lbm, m)
 	// release the GIL for the whole run: the C++ driver loops over the state and
 	// the async 3D output thread may call back into Python virtual overrides
 	// (e.g. getOutputDataNames/outputData), which must be able to acquire the GIL
-	m.def("execute", execute<State<SP_D3Q27_CUM_ConstInflow>>, nb::call_guard<nb::gil_scoped_release>());
 	m.def("execute", execute<State<SP_D3Q27_CUM_InletRegions>>, nb::call_guard<nb::gil_scoped_release>());
-	m.def("getMacroView", getMacroView<SP_D3Q27_CUM_ConstInflow::TRAITS, SP_D3Q27_CUM_ConstInflow::TRAITS::hmacro_array_t>);
-
-	using macro_indexer_t = SP_D3Q27_CUM_ConstInflow::TRAITS::__hmacro_array_t::IndexerType;
-	using local_hmacro_array_t = SP_D3Q27_CUM_ConstInflow::TRAITS::__hmacro_array_t;
-	using local_dmacro_array_t = SP_D3Q27_CUM_ConstInflow::TRAITS::__dmacro_array_t;
-	export_NDArrayIndexer<macro_indexer_t>(m, "macro_indexer_SP_D3Q27_CUM_ConstInflow");
-	export_NDArray<local_hmacro_array_t>(m, "hmacro_array_SP_D3Q27_CUM_ConstInflow");
-	export_NDArray<local_dmacro_array_t>(m, "dmacro_array_SP_D3Q27_CUM_ConstInflow");
-	export_NDArray<local_hmacro_array_t::ViewType>(m, "hmacro_view_SP_D3Q27_CUM_ConstInflow");
-	export_NDArray<local_dmacro_array_t::ViewType>(m, "dmacro_view_SP_D3Q27_CUM_ConstInflow");
-
-#ifdef HAVE_MPI
-	using hmacro_array_t = SP_D3Q27_CUM_ConstInflow::TRAITS::hmacro_array_t;
-	using dmacro_array_t = SP_D3Q27_CUM_ConstInflow::TRAITS::dmacro_array_t;
-	export_DistributedNDArray<hmacro_array_t>(m, "dist_hmacro_array_SP_D3Q27_CUM_ConstInflow");
-	export_DistributedNDArray<dmacro_array_t>(m, "dist_dmacro_array_SP_D3Q27_CUM_ConstInflow");
-
-	// special subarray view used in outputData
-	using special_macro_view_t = decltype(getMacroView<SP_D3Q27_CUM_ConstInflow::TRAITS, SP_D3Q27_CUM_ConstInflow::TRAITS::hmacro_array_t>(
-		SP_D3Q27_CUM_ConstInflow::TRAITS::hmacro_array_t(), 0
-	));
-	export_DistributedNDArray<special_macro_view_t>(m, "macro_view_SP_D3Q27_CUM_ConstInflow");
-
-	m.def("getLocalMacroView", getLocalMacroView<hmacro_array_t>);
-#endif
 }

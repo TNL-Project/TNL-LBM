@@ -47,7 +47,7 @@ with optional Python bindings via nanobind and distributed execution through CUD
 | Change 3D streaming pattern | `include/lbm3d/d3q27/streaming_*.h` | Select `D3Q27_STREAMING_{AA,AB_PULL,AB_PUSH,ESO_TWIST,ESO_PULL,ESO_PUSH}` in the sim's CONFIG; the `D3Q27_STREAMING` alias in `streaming.h` (A-B pull default) follows the `TNL_LBM_STREAMING_PATTERN` CMake selection |
 | Change 2D streaming pattern | `include/lbm3d/d2q9/streaming_*.h` | Select `D2Q9_STREAMING_{AA,AB_PULL,AB_PUSH,ESO_TWIST,ESO_PULL,ESO_PUSH}` in the sim's CONFIG; the `D2Q9_STREAMING` alias in `streaming.h` (A-B pull default) follows the `TNL_LBM_STREAMING_PATTERN` CMake selection |
 | Simulation driver loop | `include/lbm3d/core.h` | `execute<STATE>(state)` orchestrates init/update/finalize |
-| Python binding surface | `pytnl_lbm/pytnl_lbm.cpp` | Exports the `SP_D3Q27_CUM_ConstInflow` and `SP_D3Q27_CUM_InletRegions` instantiations; shared BC/MACRO aux types are attached from a type-indexed cache (nanobind registers each C++ type once) |
+| Python binding surface | `pytnl_lbm/pytnl_lbm.cpp` | Exports the `SP_D3Q27_CUM_InletRegions` instantiation; shared BC/MACRO aux types are attached from a type-indexed cache (nanobind registers each C++ type once) |
 | 3D example simulations | `sim_NSE/*.cu`, `sim_NSE_ADE/*.cu`, `sim_adjoint/*.cu` | Each `int main()` is a standalone CMake executable |
 | 2D example simulations | `sim_2D/*.cu` | sim2d_1 (channel+hole), sim2d_2 (Poiseuille), sim2d_Taylor_Green, sim2d_hills |
 | Unit-test C++ binary | `tests/unit/*.cu` | doctest cases compiled into one binary |
@@ -170,7 +170,7 @@ with optional Python bindings via nanobind and distributed execution through CUD
 - **Streaming pattern as a template policy**: every `*_STREAMING_*` struct carries `DFMAX` (number of DF arrays) and `output_df`; pattern predicates are variable templates specialized next to each struct — `is_AA_v` / `is_AB_PULL_v` / `is_AB_PUSH_v` (identity), `twisted_layout_v` (twisted initial DF storage), `requires_ghost_layer_v` (cross-site streaming requires the ghost-layer idiom) — and all pattern-dependent branches are `if constexpr` on them. The esoteric patterns add `is_ESO_TWIST_v` / `is_ESO_PULL_v` / `is_ESO_PUSH_v` (identity) and `is_esoteric_in_place_v` (all three in-place pairs schemes) with an `is_pair_head` helper (odd-numbered slot of each opposite direction pair). `LBM_CONFIG` instantiates `DATA = _DATA<TRAITS, STREAMING::DFMAX>` so the kernel-argument `dfs[]` array is pattern-sized. The legacy `TNL_LBM_STREAMING_PATTERN_*` macros are consulted only by the three `streaming.h` umbrella aliases.
 - **Traits-driven arrays**: Type aliases encode host/device and content (`__hmap_array_t`, `__dlat_array_t`, `__hmacro_array_t`).
 - **nanobind exports**: All export functions follow `export_<Thing>(m, "Name")`;
-  the module exposes the `ConstInflow` and `InletRegions` D3Q27 cumulant configurations.
+  the module exposes the `InletRegions` D3Q27 cumulant configuration (its unfinalized base-velocity fallback also covers uniform inflow).
 - **Unified error calculation**: 2D verification sims (sim2d_2, sim2d_Taylor_Green, sim_2) share the same error calculation pattern: `_vx`/`_vy`/`_vz` naming, `to_phys` lambda, structured bindings, `hmap`+`isFluid||isPeriodic` guard.
 
 ## COMMANDS

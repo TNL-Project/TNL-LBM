@@ -46,7 +46,7 @@ def cell_value(field: int, x: int, y: int, z: int) -> float:
     return float(field * 1_000_000 + x * 10_000 + y * 100 + z)
 
 
-def build_state(comm: MPI.Intracomm) -> pytnl_lbm.State_SP_D3Q27_CUM_ConstInflow:
+def build_state(comm: MPI.Intracomm) -> pytnl_lbm.State_SP_D3Q27_CUM_InletRegions:
     lat_t = pytnl_lbm.Lattice_3_double_long
     lat = lat_t()
     lat.global_ = lat_t.CoordinatesType((32, 16, 16))
@@ -54,7 +54,7 @@ def build_state(comm: MPI.Intracomm) -> pytnl_lbm.State_SP_D3Q27_CUM_ConstInflow
     lat.physDt = 1.0
     lat.physViscosity = 1.0
 
-    state = pytnl_lbm.State_SP_D3Q27_CUM_ConstInflow("local_macro_view_check", comm, lat, str(PROJECT_ROOT / "adios2.xml"))
+    state = pytnl_lbm.State_SP_D3Q27_CUM_InletRegions("local_macro_view_check", comm, lat, str(PROJECT_ROOT / "adios2.xml"))
     assert state.canCompute(), "state.canCompute() failed"
 
     block = state.nse.blocks[0]
@@ -80,7 +80,7 @@ def write_pattern(view: np.ndarray, begins: tuple[int, ...], ends: tuple[int, ..
 
 
 def count_owned_mismatches(
-    h: pytnl_lbm.dist_hmacro_array_SP_D3Q27_CUM_ConstInflow,
+    h: pytnl_lbm.dist_hmacro_array_SP,
     begins: tuple[int, ...],
     local: tuple[int, ...],
     fields: int,
@@ -102,7 +102,7 @@ def count_owned_mismatches(
 
 
 def count_written_ghosts(
-    h: pytnl_lbm.dist_hmacro_array_SP_D3Q27_CUM_ConstInflow,
+    h: pytnl_lbm.dist_hmacro_array_SP,
     sizes: tuple[int, ...],
     begins: tuple[int, ...],
     ends: tuple[int, ...],

@@ -7,7 +7,9 @@ it only needs an inflow boundary tag and the per-cell `DATA::inflow` velocity ho
 The current implementation is wired to `GEO_INFLOW_MOMENT`.
 
 Without inlet regions, all moment-inflow cells share the selected `DATA::inflow` behavior;
-`NSE_Data_ConstInflow` assigns the same velocity to every cell.
+`NSE_Data_ConstInflow` assigns the same velocity to every cell, and the unfinalized `NSE_Data_InletRegions`
+base-velocity fallback provides the same uniform-inflow behavior (also in the Python bindings, which expose
+only the inlet-region-capable configuration).
 Real geometries need more: several inflows sharing a face (T-junctions), interior inlets away from the bounding box
 (the inlet of an S-shaped pipe voxelized inside its bounding box), and a profile and amplitude per inlet region.
 The *inlet region* is the unit that provides all three, layered on top of the unchanged moment reconstruction.
