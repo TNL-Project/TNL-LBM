@@ -218,28 +218,6 @@ struct D3Q27_STREAMING_ESO_PUSH
 		}
 	}
 
-	// streaming with the bounce-back rule applied: the identity write-back of
-	// this pattern preserves the implicit bounce-back of the esoteric schemes
-	// (a swapped wall cell writes back exactly what it read)
-	template <typename LBM_DATA, typename LBM_KS>
-	__cuda_callable__ static void streamingBounceBack(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm, idx z, idx zp)
-	{
-		streaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
-		TNL::swap(KS.f[dir27::mmm], KS.f[dir27::ppp]);
-		TNL::swap(KS.f[dir27::mmz], KS.f[dir27::ppz]);
-		TNL::swap(KS.f[dir27::mmp], KS.f[dir27::ppm]);
-		TNL::swap(KS.f[dir27::mzm], KS.f[dir27::pzp]);
-		TNL::swap(KS.f[dir27::mzz], KS.f[dir27::pzz]);
-		TNL::swap(KS.f[dir27::mzp], KS.f[dir27::pzm]);
-		TNL::swap(KS.f[dir27::mpm], KS.f[dir27::pmp]);
-		TNL::swap(KS.f[dir27::mpz], KS.f[dir27::pmz]);
-		TNL::swap(KS.f[dir27::mpp], KS.f[dir27::pmm]);
-		TNL::swap(KS.f[dir27::zmm], KS.f[dir27::zpp]);
-		TNL::swap(KS.f[dir27::zzm], KS.f[dir27::zzp]);
-		TNL::swap(KS.f[dir27::zmz], KS.f[dir27::zpz]);
-		TNL::swap(KS.f[dir27::zmp], KS.f[dir27::zpm]);
-	}
-
 	// the post-collision population of direction i authored at site w, given
 	// the layout finalized by the previous launch and the current parity:
 	// - even_iter == true  (post-phase-1 layout): slot (i, w + [tail] c_i)

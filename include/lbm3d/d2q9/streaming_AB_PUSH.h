@@ -53,19 +53,6 @@ struct D2Q9_STREAMING_AB_PUSH
 		streaming(df_cur, SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
 	}
 
-	// streaming with bounce-back rule applied: identity read, then swap all 4
-	// opposite DF pairs (the same effect as the GEO_WALL bounce-back collision)
-	template <typename LBM_DATA, typename LBM_KS>
-	__cuda_callable__ static void
-	streamingBounceBack(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm_unused, idx z, idx zp_unused)
-	{
-		streaming(SD, KS, xm, x, xp, ym, y, yp, zm_unused, z, zp_unused);
-		TNL::swap(KS.f[dir9::mm], KS.f[dir9::pp]);
-		TNL::swap(KS.f[dir9::mz], KS.f[dir9::pz]);
-		TNL::swap(KS.f[dir9::mp], KS.f[dir9::pm]);
-		TNL::swap(KS.f[dir9::zm], KS.f[dir9::zp]);
-	}
-
 	// Outflow-pass gather for an arbitrary face, in the post-stream layout
 	// (see the file header): the pull-scheme site (anchor, tangential -c_i) is
 	// found in slot (i, anchor + c_i[normal], tangential own). The pass reads

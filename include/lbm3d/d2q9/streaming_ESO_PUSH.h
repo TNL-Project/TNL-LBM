@@ -107,20 +107,6 @@ struct D2Q9_STREAMING_ESO_PUSH
 		}
 	}
 
-	// streaming with the bounce-back rule applied: the identity write-back of
-	// this pattern preserves the implicit bounce-back of the esoteric schemes
-	// (a swapped wall cell writes back exactly what it read)
-	template <typename LBM_DATA, typename LBM_KS>
-	__cuda_callable__ static void
-	streamingBounceBack(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm_unused, idx z, idx zp_unused)
-	{
-		streaming(SD, KS, xm, x, xp, ym, y, yp, zm_unused, z, zp_unused);
-		TNL::swap(KS.f[dir9::mm], KS.f[dir9::pp]);
-		TNL::swap(KS.f[dir9::mz], KS.f[dir9::pz]);
-		TNL::swap(KS.f[dir9::mp], KS.f[dir9::pm]);
-		TNL::swap(KS.f[dir9::zm], KS.f[dir9::zp]);
-	}
-
 	// Outflow-pass gather (a separate kernel launched before the main one for
 	// deterministic outflow handling - the outflow pass is a type of
 	// processing, not a BC type): reconstructs the pre-collision populations

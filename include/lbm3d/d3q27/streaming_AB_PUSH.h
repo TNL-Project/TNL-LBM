@@ -71,28 +71,6 @@ struct D3Q27_STREAMING_AB_PUSH
 		streaming(df_cur, SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
 	}
 
-	// Bounce-back streaming for the non-Newtonian kernel's wall cells:
-	// identity read, then swap all 13 opposite DF pairs (the same effect as
-	// the GEO_WALL bounce-back collision).
-	template <typename LBM_DATA, typename LBM_KS>
-	__cuda_callable__ static void streamingBounceBack(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm, idx z, idx zp)
-	{
-		streaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
-		TNL::swap(KS.f[dir27::mmm], KS.f[dir27::ppp]);
-		TNL::swap(KS.f[dir27::mmz], KS.f[dir27::ppz]);
-		TNL::swap(KS.f[dir27::mmp], KS.f[dir27::ppm]);
-		TNL::swap(KS.f[dir27::mzm], KS.f[dir27::pzp]);
-		TNL::swap(KS.f[dir27::mzz], KS.f[dir27::pzz]);
-		TNL::swap(KS.f[dir27::mzp], KS.f[dir27::pzm]);
-		TNL::swap(KS.f[dir27::mpm], KS.f[dir27::pmp]);
-		TNL::swap(KS.f[dir27::mpz], KS.f[dir27::pmz]);
-		TNL::swap(KS.f[dir27::mpp], KS.f[dir27::pmm]);
-		TNL::swap(KS.f[dir27::zmm], KS.f[dir27::zpp]);
-		TNL::swap(KS.f[dir27::zzm], KS.f[dir27::zzp]);
-		TNL::swap(KS.f[dir27::zmz], KS.f[dir27::zpz]);
-		TNL::swap(KS.f[dir27::zmp], KS.f[dir27::zpm]);
-	}
-
 	// Post-stream density at position P = (xp, y, z) (see the pull scheme for
 	// the calling context). The post-stream populations sit at their own site
 	// in the push layout, so the sum is over the same site.
