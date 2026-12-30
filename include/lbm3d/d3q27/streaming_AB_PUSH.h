@@ -27,33 +27,12 @@ struct D3Q27_STREAMING_AB_PUSH
 	__cuda_callable__ static void
 	postCollisionStreaming(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm, idx z, idx zp)
 	{
-		SD.df(df_out, dir27::mmm, xm, ym, zm) = KS.f[dir27::mmm];
-		SD.df(df_out, dir27::mmz, xm, ym, z) = KS.f[dir27::mmz];
-		SD.df(df_out, dir27::mmp, xm, ym, zp) = KS.f[dir27::mmp];
-		SD.df(df_out, dir27::mzm, xm, y, zm) = KS.f[dir27::mzm];
-		SD.df(df_out, dir27::mzz, xm, y, z) = KS.f[dir27::mzz];
-		SD.df(df_out, dir27::mzp, xm, y, zp) = KS.f[dir27::mzp];
-		SD.df(df_out, dir27::mpm, xm, yp, zm) = KS.f[dir27::mpm];
-		SD.df(df_out, dir27::mpz, xm, yp, z) = KS.f[dir27::mpz];
-		SD.df(df_out, dir27::mpp, xm, yp, zp) = KS.f[dir27::mpp];
-		SD.df(df_out, dir27::zmm, x, ym, zm) = KS.f[dir27::zmm];
-		SD.df(df_out, dir27::zmz, x, ym, z) = KS.f[dir27::zmz];
-		SD.df(df_out, dir27::zmp, x, ym, zp) = KS.f[dir27::zmp];
-		SD.df(df_out, dir27::zzm, x, y, zm) = KS.f[dir27::zzm];
-		SD.df(df_out, dir27::zzz, x, y, z) = KS.f[dir27::zzz];
-		SD.df(df_out, dir27::zzp, x, y, zp) = KS.f[dir27::zzp];
-		SD.df(df_out, dir27::zpm, x, yp, zm) = KS.f[dir27::zpm];
-		SD.df(df_out, dir27::zpz, x, yp, z) = KS.f[dir27::zpz];
-		SD.df(df_out, dir27::zpp, x, yp, zp) = KS.f[dir27::zpp];
-		SD.df(df_out, dir27::pmm, xp, ym, zm) = KS.f[dir27::pmm];
-		SD.df(df_out, dir27::pmz, xp, ym, z) = KS.f[dir27::pmz];
-		SD.df(df_out, dir27::pmp, xp, ym, zp) = KS.f[dir27::pmp];
-		SD.df(df_out, dir27::pzm, xp, y, zm) = KS.f[dir27::pzm];
-		SD.df(df_out, dir27::pzz, xp, y, z) = KS.f[dir27::pzz];
-		SD.df(df_out, dir27::pzp, xp, y, zp) = KS.f[dir27::pzp];
-		SD.df(df_out, dir27::ppm, xp, yp, zm) = KS.f[dir27::ppm];
-		SD.df(df_out, dir27::ppz, xp, yp, z) = KS.f[dir27::ppz];
-		SD.df(df_out, dir27::ppp, xp, yp, zp) = KS.f[dir27::ppp];
+		for (int i = 0; i < 27; i++) {
+			const idx tx = dir27_cx(i) > 0 ? xp : (dir27_cx(i) < 0 ? xm : x);
+			const idx ty = dir27_cy(i) > 0 ? yp : (dir27_cy(i) < 0 ? ym : y);
+			const idx tz = dir27_cz(i) > 0 ? zp : (dir27_cz(i) < 0 ? zm : z);
+			SD.df(df_out, i, tx, ty, tz) = KS.f[i];
+		}
 	}
 
 	// the post-stream populations sit at their own site: identity read

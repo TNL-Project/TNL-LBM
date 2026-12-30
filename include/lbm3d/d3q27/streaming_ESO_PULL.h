@@ -39,181 +39,34 @@ struct D3Q27_STREAMING_ESO_PULL
 	__cuda_callable__ static void
 	postCollisionStreaming(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm, idx z, idx zp)
 	{
-		if (! SD.even_iter) {
-			// heads are written to the tail slot at the neighbor along c_h,
-			// tails to the head slot at the own site
-			SD.df(df_cur, dir27::mzz, xp, y, z) = KS.f[dir27::pzz];
-			SD.df(df_cur, dir27::pzz, x, y, z) = KS.f[dir27::mzz];
-
-			SD.df(df_cur, dir27::zmz, x, yp, z) = KS.f[dir27::zpz];
-			SD.df(df_cur, dir27::zpz, x, y, z) = KS.f[dir27::zmz];
-
-			SD.df(df_cur, dir27::zzm, x, y, zp) = KS.f[dir27::zzp];
-			SD.df(df_cur, dir27::zzp, x, y, z) = KS.f[dir27::zzm];
-
-			SD.df(df_cur, dir27::mmz, xp, yp, z) = KS.f[dir27::ppz];
-			SD.df(df_cur, dir27::ppz, x, y, z) = KS.f[dir27::mmz];
-
-			SD.df(df_cur, dir27::mpz, xp, ym, z) = KS.f[dir27::pmz];
-			SD.df(df_cur, dir27::pmz, x, y, z) = KS.f[dir27::mpz];
-
-			SD.df(df_cur, dir27::mzm, xp, y, zp) = KS.f[dir27::pzp];
-			SD.df(df_cur, dir27::pzp, x, y, z) = KS.f[dir27::mzm];
-
-			SD.df(df_cur, dir27::mzp, xp, y, zm) = KS.f[dir27::pzm];
-			SD.df(df_cur, dir27::pzm, x, y, z) = KS.f[dir27::mzp];
-
-			SD.df(df_cur, dir27::zmm, x, yp, zp) = KS.f[dir27::zpp];
-			SD.df(df_cur, dir27::zpp, x, y, z) = KS.f[dir27::zmm];
-
-			SD.df(df_cur, dir27::zmp, x, yp, zm) = KS.f[dir27::zpm];
-			SD.df(df_cur, dir27::zpm, x, y, z) = KS.f[dir27::zmp];
-
-			SD.df(df_cur, dir27::mmm, xp, yp, zp) = KS.f[dir27::ppp];
-			SD.df(df_cur, dir27::ppp, x, y, z) = KS.f[dir27::mmm];
-
-			SD.df(df_cur, dir27::mmp, xp, yp, zm) = KS.f[dir27::ppm];
-			SD.df(df_cur, dir27::ppm, x, y, z) = KS.f[dir27::mmp];
-
-			SD.df(df_cur, dir27::mpm, xp, ym, zp) = KS.f[dir27::pmp];
-			SD.df(df_cur, dir27::pmp, x, y, z) = KS.f[dir27::mpm];
-
-			SD.df(df_cur, dir27::mpp, xp, ym, zm) = KS.f[dir27::pmm];
-			SD.df(df_cur, dir27::pmm, x, y, z) = KS.f[dir27::mpp];
-
-			SD.df(df_cur, dir27::zzz, x, y, z) = KS.f[dir27::zzz];
-		}
-		else {
-			SD.df(df_cur, dir27::pzz, xp, y, z) = KS.f[dir27::pzz];
-			SD.df(df_cur, dir27::mzz, x, y, z) = KS.f[dir27::mzz];
-
-			SD.df(df_cur, dir27::zpz, x, yp, z) = KS.f[dir27::zpz];
-			SD.df(df_cur, dir27::zmz, x, y, z) = KS.f[dir27::zmz];
-
-			SD.df(df_cur, dir27::zzp, x, y, zp) = KS.f[dir27::zzp];
-			SD.df(df_cur, dir27::zzm, x, y, z) = KS.f[dir27::zzm];
-
-			SD.df(df_cur, dir27::ppz, xp, yp, z) = KS.f[dir27::ppz];
-			SD.df(df_cur, dir27::mmz, x, y, z) = KS.f[dir27::mmz];
-
-			SD.df(df_cur, dir27::pmz, xp, ym, z) = KS.f[dir27::pmz];
-			SD.df(df_cur, dir27::mpz, x, y, z) = KS.f[dir27::mpz];
-
-			SD.df(df_cur, dir27::pzp, xp, y, zp) = KS.f[dir27::pzp];
-			SD.df(df_cur, dir27::mzm, x, y, z) = KS.f[dir27::mzm];
-
-			SD.df(df_cur, dir27::pzm, xp, y, zm) = KS.f[dir27::pzm];
-			SD.df(df_cur, dir27::mzp, x, y, z) = KS.f[dir27::mzp];
-
-			SD.df(df_cur, dir27::zpp, x, yp, zp) = KS.f[dir27::zpp];
-			SD.df(df_cur, dir27::zmm, x, y, z) = KS.f[dir27::zmm];
-
-			SD.df(df_cur, dir27::zpm, x, yp, zm) = KS.f[dir27::zpm];
-			SD.df(df_cur, dir27::zmp, x, y, z) = KS.f[dir27::zmp];
-
-			SD.df(df_cur, dir27::ppp, xp, yp, zp) = KS.f[dir27::ppp];
-			SD.df(df_cur, dir27::mmm, x, y, z) = KS.f[dir27::mmm];
-
-			SD.df(df_cur, dir27::ppm, xp, yp, zm) = KS.f[dir27::ppm];
-			SD.df(df_cur, dir27::mmp, x, y, z) = KS.f[dir27::mmp];
-
-			SD.df(df_cur, dir27::pmp, xp, ym, zp) = KS.f[dir27::pmp];
-			SD.df(df_cur, dir27::mpm, x, y, z) = KS.f[dir27::mpm];
-
-			SD.df(df_cur, dir27::pmm, xp, ym, zm) = KS.f[dir27::pmm];
-			SD.df(df_cur, dir27::mpp, x, y, z) = KS.f[dir27::mpp];
-
-			SD.df(df_cur, dir27::zzz, x, y, z) = KS.f[dir27::zzz];
+		for (int i = 0; i < 27; i++) {
+			const int slot = SD.even_iter ? i : opposite_direction(i);
+			if (is_pair_head(i)) {
+				const idx tx = dir27_cx(i) > 0 ? xp : (dir27_cx(i) < 0 ? xm : x);
+				const idx ty = dir27_cy(i) > 0 ? yp : (dir27_cy(i) < 0 ? ym : y);
+				const idx tz = dir27_cz(i) > 0 ? zp : (dir27_cz(i) < 0 ? zm : z);
+				SD.df(df_cur, slot, tx, ty, tz) = KS.f[i];
+			}
+			else {
+				SD.df(df_cur, slot, x, y, z) = KS.f[i];
+			}
 		}
 	}
 
 	template <typename LBM_DATA, typename LBM_KS>
 	__cuda_callable__ static void streaming(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm, idx z, idx zp)
 	{
-		if (! SD.even_iter) {
-			// heads at the own site, tails pulled from the neighbor along c_h
-			KS.f[dir27::pzz] = TNL::Backend::ldg(SD.df(df_cur, dir27::pzz, x, y, z));
-			KS.f[dir27::mzz] = TNL::Backend::ldg(SD.df(df_cur, dir27::mzz, xp, y, z));
-
-			KS.f[dir27::zpz] = TNL::Backend::ldg(SD.df(df_cur, dir27::zpz, x, y, z));
-			KS.f[dir27::zmz] = TNL::Backend::ldg(SD.df(df_cur, dir27::zmz, x, yp, z));
-
-			KS.f[dir27::zzp] = TNL::Backend::ldg(SD.df(df_cur, dir27::zzp, x, y, z));
-			KS.f[dir27::zzm] = TNL::Backend::ldg(SD.df(df_cur, dir27::zzm, x, y, zp));
-
-			KS.f[dir27::ppz] = TNL::Backend::ldg(SD.df(df_cur, dir27::ppz, x, y, z));
-			KS.f[dir27::mmz] = TNL::Backend::ldg(SD.df(df_cur, dir27::mmz, xp, yp, z));
-
-			KS.f[dir27::pmz] = TNL::Backend::ldg(SD.df(df_cur, dir27::pmz, x, y, z));
-			KS.f[dir27::mpz] = TNL::Backend::ldg(SD.df(df_cur, dir27::mpz, xp, ym, z));
-
-			KS.f[dir27::pzp] = TNL::Backend::ldg(SD.df(df_cur, dir27::pzp, x, y, z));
-			KS.f[dir27::mzm] = TNL::Backend::ldg(SD.df(df_cur, dir27::mzm, xp, y, zp));
-
-			KS.f[dir27::pzm] = TNL::Backend::ldg(SD.df(df_cur, dir27::pzm, x, y, z));
-			KS.f[dir27::mzp] = TNL::Backend::ldg(SD.df(df_cur, dir27::mzp, xp, y, zm));
-
-			KS.f[dir27::zpp] = TNL::Backend::ldg(SD.df(df_cur, dir27::zpp, x, y, z));
-			KS.f[dir27::zmm] = TNL::Backend::ldg(SD.df(df_cur, dir27::zmm, x, yp, zp));
-
-			KS.f[dir27::zpm] = TNL::Backend::ldg(SD.df(df_cur, dir27::zpm, x, y, z));
-			KS.f[dir27::zmp] = TNL::Backend::ldg(SD.df(df_cur, dir27::zmp, x, yp, zm));
-
-			KS.f[dir27::ppp] = TNL::Backend::ldg(SD.df(df_cur, dir27::ppp, x, y, z));
-			KS.f[dir27::mmm] = TNL::Backend::ldg(SD.df(df_cur, dir27::mmm, xp, yp, zp));
-
-			KS.f[dir27::ppm] = TNL::Backend::ldg(SD.df(df_cur, dir27::ppm, x, y, z));
-			KS.f[dir27::mmp] = TNL::Backend::ldg(SD.df(df_cur, dir27::mmp, xp, yp, zm));
-
-			KS.f[dir27::pmp] = TNL::Backend::ldg(SD.df(df_cur, dir27::pmp, x, y, z));
-			KS.f[dir27::mpm] = TNL::Backend::ldg(SD.df(df_cur, dir27::mpm, xp, ym, zp));
-
-			KS.f[dir27::pmm] = TNL::Backend::ldg(SD.df(df_cur, dir27::pmm, x, y, z));
-			KS.f[dir27::mpp] = TNL::Backend::ldg(SD.df(df_cur, dir27::mpp, xp, ym, zm));
-
-			KS.f[dir27::zzz] = TNL::Backend::ldg(SD.df(df_cur, dir27::zzz, x, y, z));
-		}
-		else {
-			KS.f[dir27::pzz] = TNL::Backend::ldg(SD.df(df_cur, dir27::mzz, x, y, z));
-			KS.f[dir27::mzz] = TNL::Backend::ldg(SD.df(df_cur, dir27::pzz, xp, y, z));
-
-			KS.f[dir27::zpz] = TNL::Backend::ldg(SD.df(df_cur, dir27::zmz, x, y, z));
-			KS.f[dir27::zmz] = TNL::Backend::ldg(SD.df(df_cur, dir27::zpz, x, yp, z));
-
-			KS.f[dir27::zzp] = TNL::Backend::ldg(SD.df(df_cur, dir27::zzm, x, y, z));
-			KS.f[dir27::zzm] = TNL::Backend::ldg(SD.df(df_cur, dir27::zzp, x, y, zp));
-
-			KS.f[dir27::ppz] = TNL::Backend::ldg(SD.df(df_cur, dir27::mmz, x, y, z));
-			KS.f[dir27::mmz] = TNL::Backend::ldg(SD.df(df_cur, dir27::ppz, xp, yp, z));
-
-			KS.f[dir27::pmz] = TNL::Backend::ldg(SD.df(df_cur, dir27::mpz, x, y, z));
-			KS.f[dir27::mpz] = TNL::Backend::ldg(SD.df(df_cur, dir27::pmz, xp, ym, z));
-
-			KS.f[dir27::pzp] = TNL::Backend::ldg(SD.df(df_cur, dir27::mzm, x, y, z));
-			KS.f[dir27::mzm] = TNL::Backend::ldg(SD.df(df_cur, dir27::pzp, xp, y, zp));
-
-			KS.f[dir27::pzm] = TNL::Backend::ldg(SD.df(df_cur, dir27::mzp, x, y, z));
-			KS.f[dir27::mzp] = TNL::Backend::ldg(SD.df(df_cur, dir27::pzm, xp, y, zm));
-
-			KS.f[dir27::zpp] = TNL::Backend::ldg(SD.df(df_cur, dir27::zmm, x, y, z));
-			KS.f[dir27::zmm] = TNL::Backend::ldg(SD.df(df_cur, dir27::zpp, x, yp, zp));
-
-			KS.f[dir27::zpm] = TNL::Backend::ldg(SD.df(df_cur, dir27::zmp, x, y, z));
-			KS.f[dir27::zmp] = TNL::Backend::ldg(SD.df(df_cur, dir27::zpm, x, yp, zm));
-
-			KS.f[dir27::ppp] = TNL::Backend::ldg(SD.df(df_cur, dir27::mmm, x, y, z));
-			KS.f[dir27::mmm] = TNL::Backend::ldg(SD.df(df_cur, dir27::ppp, xp, yp, zp));
-
-			KS.f[dir27::ppm] = TNL::Backend::ldg(SD.df(df_cur, dir27::mmp, x, y, z));
-			KS.f[dir27::mmp] = TNL::Backend::ldg(SD.df(df_cur, dir27::ppm, xp, yp, zm));
-
-			KS.f[dir27::pmp] = TNL::Backend::ldg(SD.df(df_cur, dir27::mpm, x, y, z));
-			KS.f[dir27::mpm] = TNL::Backend::ldg(SD.df(df_cur, dir27::pmp, xp, ym, zp));
-
-			KS.f[dir27::pmm] = TNL::Backend::ldg(SD.df(df_cur, dir27::mpp, x, y, z));
-			KS.f[dir27::mpp] = TNL::Backend::ldg(SD.df(df_cur, dir27::pmm, xp, ym, zm));
-
-			KS.f[dir27::zzz] = TNL::Backend::ldg(SD.df(df_cur, dir27::zzz, x, y, z));
+		for (int i = 0; i < 27; i++) {
+			const int slot = SD.even_iter ? opposite_direction(i) : i;
+			if (is_pair_head(i)) {
+				KS.f[i] = TNL::Backend::ldg(SD.df(df_cur, slot, x, y, z));
+			}
+			else {
+				const idx sx = dir27_cx(i) > 0 ? xm : (dir27_cx(i) < 0 ? xp : x);
+				const idx sy = dir27_cy(i) > 0 ? ym : (dir27_cy(i) < 0 ? yp : y);
+				const idx sz = dir27_cz(i) > 0 ? zm : (dir27_cz(i) < 0 ? zp : z);
+				KS.f[i] = TNL::Backend::ldg(SD.df(df_cur, slot, sx, sy, sz));
+			}
 		}
 	}
 

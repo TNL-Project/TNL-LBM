@@ -27,15 +27,11 @@ struct D2Q9_STREAMING_AB_PULL
 	__cuda_callable__ static void
 	streaming(uint8_t type, LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm_unused, idx z, idx zp_unused)
 	{
-		KS.f[dir9::mm] = TNL::Backend::ldg(SD.df(type, dir9::mm, xp, yp, z));
-		KS.f[dir9::mz] = TNL::Backend::ldg(SD.df(type, dir9::mz, xp, y, z));
-		KS.f[dir9::mp] = TNL::Backend::ldg(SD.df(type, dir9::mp, xp, ym, z));
-		KS.f[dir9::zm] = TNL::Backend::ldg(SD.df(type, dir9::zm, x, yp, z));
-		KS.f[dir9::zz] = TNL::Backend::ldg(SD.df(type, dir9::zz, x, y, z));
-		KS.f[dir9::zp] = TNL::Backend::ldg(SD.df(type, dir9::zp, x, ym, z));
-		KS.f[dir9::pm] = TNL::Backend::ldg(SD.df(type, dir9::pm, xm, yp, z));
-		KS.f[dir9::pz] = TNL::Backend::ldg(SD.df(type, dir9::pz, xm, y, z));
-		KS.f[dir9::pp] = TNL::Backend::ldg(SD.df(type, dir9::pp, xm, ym, z));
+		for (int i = 0; i < 9; i++) {
+			const idx sx = dir9_cx(i) > 0 ? xm : (dir9_cx(i) < 0 ? xp : x);
+			const idx sy = dir9_cy(i) > 0 ? ym : (dir9_cy(i) < 0 ? yp : y);
+			KS.f[i] = TNL::Backend::ldg(SD.df(type, i, sx, sy, z));
+		}
 	}
 
 	template <typename LBM_DATA, typename LBM_KS>

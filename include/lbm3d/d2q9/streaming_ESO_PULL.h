@@ -32,37 +32,16 @@ struct D2Q9_STREAMING_ESO_PULL
 	__cuda_callable__ static void
 	postCollisionStreaming(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm_unused, idx z, idx zp_unused)
 	{
-		if (! SD.even_iter) {
-			// heads are written to the tail slot at the neighbor along c_h,
-			// tails to the head slot at the own site
-			SD.df(df_cur, dir9::mz, xp, y, z) = KS.f[dir9::pz];
-			SD.df(df_cur, dir9::pz, x, y, z) = KS.f[dir9::mz];
-
-			SD.df(df_cur, dir9::zm, x, yp, z) = KS.f[dir9::zp];
-			SD.df(df_cur, dir9::zp, x, y, z) = KS.f[dir9::zm];
-
-			SD.df(df_cur, dir9::mm, xp, yp, z) = KS.f[dir9::pp];
-			SD.df(df_cur, dir9::pp, x, y, z) = KS.f[dir9::mm];
-
-			SD.df(df_cur, dir9::mp, xp, ym, z) = KS.f[dir9::pm];
-			SD.df(df_cur, dir9::pm, x, y, z) = KS.f[dir9::mp];
-
-			SD.df(df_cur, dir9::zz, x, y, z) = KS.f[dir9::zz];
-		}
-		else {
-			SD.df(df_cur, dir9::pz, xp, y, z) = KS.f[dir9::pz];
-			SD.df(df_cur, dir9::mz, x, y, z) = KS.f[dir9::mz];
-
-			SD.df(df_cur, dir9::zp, x, yp, z) = KS.f[dir9::zp];
-			SD.df(df_cur, dir9::zm, x, y, z) = KS.f[dir9::zm];
-
-			SD.df(df_cur, dir9::pp, xp, yp, z) = KS.f[dir9::pp];
-			SD.df(df_cur, dir9::mm, x, y, z) = KS.f[dir9::mm];
-
-			SD.df(df_cur, dir9::pm, xp, ym, z) = KS.f[dir9::pm];
-			SD.df(df_cur, dir9::mp, x, y, z) = KS.f[dir9::mp];
-
-			SD.df(df_cur, dir9::zz, x, y, z) = KS.f[dir9::zz];
+		for (int i = 0; i < 9; i++) {
+			const int slot = SD.even_iter ? i : opposite_direction(i);
+			if (is_pair_head(i)) {
+				const idx tx = dir9_cx(i) > 0 ? xp : (dir9_cx(i) < 0 ? xm : x);
+				const idx ty = dir9_cy(i) > 0 ? yp : (dir9_cy(i) < 0 ? ym : y);
+				SD.df(df_cur, slot, tx, ty, z) = KS.f[i];
+			}
+			else {
+				SD.df(df_cur, slot, x, y, z) = KS.f[i];
+			}
 		}
 	}
 
@@ -70,36 +49,16 @@ struct D2Q9_STREAMING_ESO_PULL
 	__cuda_callable__ static void
 	streaming(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm_unused, idx z, idx zp_unused)
 	{
-		if (! SD.even_iter) {
-			// heads at the own site, tails pulled from the neighbor along c_h
-			KS.f[dir9::pz] = TNL::Backend::ldg(SD.df(df_cur, dir9::pz, x, y, z));
-			KS.f[dir9::mz] = TNL::Backend::ldg(SD.df(df_cur, dir9::mz, xp, y, z));
-
-			KS.f[dir9::zp] = TNL::Backend::ldg(SD.df(df_cur, dir9::zp, x, y, z));
-			KS.f[dir9::zm] = TNL::Backend::ldg(SD.df(df_cur, dir9::zm, x, yp, z));
-
-			KS.f[dir9::pp] = TNL::Backend::ldg(SD.df(df_cur, dir9::pp, x, y, z));
-			KS.f[dir9::mm] = TNL::Backend::ldg(SD.df(df_cur, dir9::mm, xp, yp, z));
-
-			KS.f[dir9::pm] = TNL::Backend::ldg(SD.df(df_cur, dir9::pm, x, y, z));
-			KS.f[dir9::mp] = TNL::Backend::ldg(SD.df(df_cur, dir9::mp, xp, ym, z));
-
-			KS.f[dir9::zz] = TNL::Backend::ldg(SD.df(df_cur, dir9::zz, x, y, z));
-		}
-		else {
-			KS.f[dir9::pz] = TNL::Backend::ldg(SD.df(df_cur, dir9::mz, x, y, z));
-			KS.f[dir9::mz] = TNL::Backend::ldg(SD.df(df_cur, dir9::pz, xp, y, z));
-
-			KS.f[dir9::zp] = TNL::Backend::ldg(SD.df(df_cur, dir9::zm, x, y, z));
-			KS.f[dir9::zm] = TNL::Backend::ldg(SD.df(df_cur, dir9::zp, x, yp, z));
-
-			KS.f[dir9::pp] = TNL::Backend::ldg(SD.df(df_cur, dir9::mm, x, y, z));
-			KS.f[dir9::mm] = TNL::Backend::ldg(SD.df(df_cur, dir9::pp, xp, yp, z));
-
-			KS.f[dir9::pm] = TNL::Backend::ldg(SD.df(df_cur, dir9::mp, x, y, z));
-			KS.f[dir9::mp] = TNL::Backend::ldg(SD.df(df_cur, dir9::pm, xp, ym, z));
-
-			KS.f[dir9::zz] = TNL::Backend::ldg(SD.df(df_cur, dir9::zz, x, y, z));
+		for (int i = 0; i < 9; i++) {
+			const int slot = SD.even_iter ? opposite_direction(i) : i;
+			if (is_pair_head(i)) {
+				KS.f[i] = TNL::Backend::ldg(SD.df(df_cur, slot, x, y, z));
+			}
+			else {
+				const idx sx = dir9_cx(i) > 0 ? xm : (dir9_cx(i) < 0 ? xp : x);
+				const idx sy = dir9_cy(i) > 0 ? ym : (dir9_cy(i) < 0 ? yp : y);
+				KS.f[i] = TNL::Backend::ldg(SD.df(df_cur, slot, sx, sy, z));
+			}
 		}
 	}
 

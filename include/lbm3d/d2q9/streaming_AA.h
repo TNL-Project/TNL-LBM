@@ -20,27 +20,16 @@ struct D2Q9_STREAMING_AA
 	{
 		if (SD.even_iter) {
 			// write to the same lattice site, but the opposite DF direction
-			SD.df(df_cur, dir9::mm, x, y, z) = KS.f[dir9::pp];
-			SD.df(df_cur, dir9::mz, x, y, z) = KS.f[dir9::pz];
-			SD.df(df_cur, dir9::mp, x, y, z) = KS.f[dir9::pm];
-			SD.df(df_cur, dir9::zm, x, y, z) = KS.f[dir9::zp];
-			SD.df(df_cur, dir9::zz, x, y, z) = KS.f[dir9::zz];
-			SD.df(df_cur, dir9::zp, x, y, z) = KS.f[dir9::zm];
-			SD.df(df_cur, dir9::pm, x, y, z) = KS.f[dir9::mp];
-			SD.df(df_cur, dir9::pz, x, y, z) = KS.f[dir9::mz];
-			SD.df(df_cur, dir9::pp, x, y, z) = KS.f[dir9::mm];
+			for (int i = 0; i < 9; i++)
+				SD.df(df_cur, opposite_direction(i), x, y, z) = KS.f[i];
 		}
 		else {
 			// write to the neighboring lattice sites, same DF direction
-			SD.df(df_cur, dir9::pp, xp, yp, z) = KS.f[dir9::pp];
-			SD.df(df_cur, dir9::pz, xp, y, z) = KS.f[dir9::pz];
-			SD.df(df_cur, dir9::pm, xp, ym, z) = KS.f[dir9::pm];
-			SD.df(df_cur, dir9::zp, x, yp, z) = KS.f[dir9::zp];
-			SD.df(df_cur, dir9::zz, x, y, z) = KS.f[dir9::zz];
-			SD.df(df_cur, dir9::zm, x, ym, z) = KS.f[dir9::zm];
-			SD.df(df_cur, dir9::mp, xm, yp, z) = KS.f[dir9::mp];
-			SD.df(df_cur, dir9::mz, xm, y, z) = KS.f[dir9::mz];
-			SD.df(df_cur, dir9::mm, xm, ym, z) = KS.f[dir9::mm];
+			for (int i = 0; i < 9; i++) {
+				const idx tx = dir9_cx(i) > 0 ? xp : (dir9_cx(i) < 0 ? xm : x);
+				const idx ty = dir9_cy(i) > 0 ? yp : (dir9_cy(i) < 0 ? ym : y);
+				SD.df(df_cur, i, tx, ty, z) = KS.f[i];
+			}
 		}
 	}
 
@@ -55,15 +44,11 @@ struct D2Q9_STREAMING_AA
 		}
 		else {
 			// read from the neighboring lattice sites, but the opposite DF direction
-			KS.f[dir9::mm] = TNL::Backend::ldg(SD.df(df_cur, dir9::pp, xp, yp, z));
-			KS.f[dir9::mz] = TNL::Backend::ldg(SD.df(df_cur, dir9::pz, xp, y, z));
-			KS.f[dir9::mp] = TNL::Backend::ldg(SD.df(df_cur, dir9::pm, xp, ym, z));
-			KS.f[dir9::zm] = TNL::Backend::ldg(SD.df(df_cur, dir9::zp, x, yp, z));
-			KS.f[dir9::zz] = TNL::Backend::ldg(SD.df(df_cur, dir9::zz, x, y, z));
-			KS.f[dir9::zp] = TNL::Backend::ldg(SD.df(df_cur, dir9::zm, x, ym, z));
-			KS.f[dir9::pm] = TNL::Backend::ldg(SD.df(df_cur, dir9::mp, xm, yp, z));
-			KS.f[dir9::pz] = TNL::Backend::ldg(SD.df(df_cur, dir9::mz, xm, y, z));
-			KS.f[dir9::pp] = TNL::Backend::ldg(SD.df(df_cur, dir9::mm, xm, ym, z));
+			for (int i = 0; i < 9; i++) {
+				const idx sx = dir9_cx(i) > 0 ? xm : (dir9_cx(i) < 0 ? xp : x);
+				const idx sy = dir9_cy(i) > 0 ? ym : (dir9_cy(i) < 0 ? yp : y);
+				KS.f[i] = TNL::Backend::ldg(SD.df(df_cur, opposite_direction(i), sx, sy, z));
+			}
 		}
 	}
 

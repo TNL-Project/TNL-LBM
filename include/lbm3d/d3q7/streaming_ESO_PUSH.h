@@ -32,50 +32,34 @@ struct D3Q7_STREAMING_ESO_PUSH
 	__cuda_callable__ static void
 	postCollisionStreaming(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm, idx z, idx zp)
 	{
-		if (! SD.even_iter) {
-			// heads pushed to their own slot at the own site, tails to the
-			// tail slot shifted by -c_h
-			SD.df(df_cur, dir27::pzz, x, y, z) = KS.f[dir27::pzz];
-			SD.df(df_cur, dir27::mzz, xm, y, z) = KS.f[dir27::mzz];
-			SD.df(df_cur, dir27::zpz, x, y, z) = KS.f[dir27::zpz];
-			SD.df(df_cur, dir27::zmz, x, ym, z) = KS.f[dir27::zmz];
-			SD.df(df_cur, dir27::zzp, x, y, z) = KS.f[dir27::zzp];
-			SD.df(df_cur, dir27::zzm, x, y, zm) = KS.f[dir27::zzm];
-			SD.df(df_cur, dir27::zzz, x, y, z) = KS.f[dir27::zzz];
-		}
-		else {
-			SD.df(df_cur, dir27::pzz, xm, y, z) = KS.f[dir27::mzz];
-			SD.df(df_cur, dir27::mzz, x, y, z) = KS.f[dir27::pzz];
-			SD.df(df_cur, dir27::zpz, x, ym, z) = KS.f[dir27::zmz];
-			SD.df(df_cur, dir27::zmz, x, y, z) = KS.f[dir27::zpz];
-			SD.df(df_cur, dir27::zzp, x, y, zm) = KS.f[dir27::zzm];
-			SD.df(df_cur, dir27::zzm, x, y, z) = KS.f[dir27::zzp];
-			SD.df(df_cur, dir27::zzz, x, y, z) = KS.f[dir27::zzz];
+		for (int i = 0; i < 7; i++) {
+			const int slot = SD.even_iter ? opposite_direction(i) : i;
+			if (is_pair_head(i)) {
+				SD.df(df_cur, slot, x, y, z) = KS.f[i];
+			}
+			else {
+				const idx tx = dir27_cx(i) > 0 ? xp : (dir27_cx(i) < 0 ? xm : x);
+				const idx ty = dir27_cy(i) > 0 ? yp : (dir27_cy(i) < 0 ? ym : y);
+				const idx tz = dir27_cz(i) > 0 ? zp : (dir27_cz(i) < 0 ? zm : z);
+				SD.df(df_cur, slot, tx, ty, tz) = KS.f[i];
+			}
 		}
 	}
 
 	template <typename LBM_DATA, typename LBM_KS>
 	__cuda_callable__ static void streaming(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm, idx z, idx zp)
 	{
-		if (! SD.even_iter) {
-			// heads read from the tail slot one step upstream (-c_h), tails
-			// from the head slot at the own site
-			KS.f[dir27::pzz] = SD.df(df_cur, dir27::mzz, xm, y, z);
-			KS.f[dir27::mzz] = SD.df(df_cur, dir27::pzz, x, y, z);
-			KS.f[dir27::zpz] = SD.df(df_cur, dir27::zmz, x, ym, z);
-			KS.f[dir27::zmz] = SD.df(df_cur, dir27::zpz, x, y, z);
-			KS.f[dir27::zzp] = SD.df(df_cur, dir27::zzm, x, y, zm);
-			KS.f[dir27::zzm] = SD.df(df_cur, dir27::zzp, x, y, z);
-			KS.f[dir27::zzz] = SD.df(df_cur, dir27::zzz, x, y, z);
-		}
-		else {
-			KS.f[dir27::pzz] = SD.df(df_cur, dir27::pzz, xm, y, z);
-			KS.f[dir27::mzz] = SD.df(df_cur, dir27::mzz, x, y, z);
-			KS.f[dir27::zpz] = SD.df(df_cur, dir27::zpz, x, ym, z);
-			KS.f[dir27::zmz] = SD.df(df_cur, dir27::zmz, x, y, z);
-			KS.f[dir27::zzp] = SD.df(df_cur, dir27::zzp, x, y, zm);
-			KS.f[dir27::zzm] = SD.df(df_cur, dir27::zzm, x, y, z);
-			KS.f[dir27::zzz] = SD.df(df_cur, dir27::zzz, x, y, z);
+		for (int i = 0; i < 7; i++) {
+			const int slot = SD.even_iter ? i : opposite_direction(i);
+			if (is_pair_head(i)) {
+				const idx sx = dir27_cx(i) > 0 ? xm : (dir27_cx(i) < 0 ? xp : x);
+				const idx sy = dir27_cy(i) > 0 ? ym : (dir27_cy(i) < 0 ? yp : y);
+				const idx sz = dir27_cz(i) > 0 ? zm : (dir27_cz(i) < 0 ? zp : z);
+				KS.f[i] = SD.df(df_cur, slot, sx, sy, sz);
+			}
+			else {
+				KS.f[i] = SD.df(df_cur, slot, x, y, z);
+			}
 		}
 	}
 
