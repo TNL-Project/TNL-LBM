@@ -1,8 +1,9 @@
 """Smoke tests for the overall pytnl_lbm module surface.
 
-Pins the exported names the bindings promise (the build covers exactly one
-concrete SP_D3Q27_CUM_ConstInflow instantiation plus the generic helpers), so
-renames or accidental export losses fail loudly.
+Pins the exported names the bindings promise (the concrete
+SP_D3Q27_CUM_InletRegions instantiation, shared macro/view helpers, and the
+generic/inlet-region helpers), so renames or accidental export losses fail
+loudly.
 """
 
 from __future__ import annotations
@@ -23,18 +24,22 @@ EXPECTED_EXPORTS = [
     "Lattice_3_float_long",
     "Lattice_3_double_int",
     "Lattice_3_double_long",
-    "LBM_SP_D3Q27_CUM_ConstInflow",
-    "LBM_BLOCK_SP_D3Q27_CUM_ConstInflow",
-    "LBM_Data_SP_D3Q27_CUM_ConstInflow",
-    "State_SP_D3Q27_CUM_ConstInflow",
-    "hmacro_array_SP_D3Q27_CUM_ConstInflow",
-    "dmacro_array_SP_D3Q27_CUM_ConstInflow",
-    "dist_hmacro_array_SP_D3Q27_CUM_ConstInflow",
-    "dist_dmacro_array_SP_D3Q27_CUM_ConstInflow",
-    "macro_view_SP_D3Q27_CUM_ConstInflow",
-    "hmacro_view_SP_D3Q27_CUM_ConstInflow",
-    "dmacro_view_SP_D3Q27_CUM_ConstInflow",
-    "macro_indexer_SP_D3Q27_CUM_ConstInflow",
+    "hmacro_array_SP",
+    "dmacro_array_SP",
+    "dist_hmacro_array_SP",
+    "dist_dmacro_array_SP",
+    "macro_view_SP",
+    "hmacro_view_SP",
+    "dmacro_view_SP",
+    "macro_indexer_SP",
+    "LBM_SP_D3Q27_CUM_InletRegions",
+    "LBM_BLOCK_SP_D3Q27_CUM_InletRegions",
+    "LBM_Data_SP_D3Q27_CUM_InletRegions",
+    "State_SP_D3Q27_CUM_InletRegions",
+    "InletRegionsState",
+    "ProfileType",
+    "addInletRegion",
+    "finalizeInletRegions",
 ]
 
 ACTION_VALUES = {

@@ -18,13 +18,13 @@ from pytnl_lbm import (  # noqa: E402
     OUT3DCUT,
     PRINT,
     Lattice_3_double_long,
-    LBM_BLOCK_SP_D3Q27_CUM_ConstInflow,
+    LBM_BLOCK_SP_D3Q27_CUM_InletRegions,
     UniformDataWriter,
     execute,
     getMacroView,
-    macro_view_SP_D3Q27_CUM_ConstInflow,
+    macro_view_SP,
 )
-from pytnl_lbm import State_SP_D3Q27_CUM_ConstInflow as State  # noqa: E402
+from pytnl_lbm import State_SP_D3Q27_CUM_InletRegions as State  # noqa: E402
 
 
 # Define the StateLocal class in Python
@@ -83,7 +83,7 @@ class StateLocal(State):
     def outputData(
         self,
         writer: UniformDataWriter,
-        block: LBM_BLOCK_SP_D3Q27_CUM_ConstInflow,
+        block: LBM_BLOCK_SP_D3Q27_CUM_InletRegions,
         begin: pytnl._containers.StaticVector_3_int,
         end: pytnl._containers.StaticVector_3_int,
     ) -> None:
@@ -94,7 +94,7 @@ class StateLocal(State):
         # Non-distributed computing: use NumPy's array directly
         hmacro_np = None if use_distributed_view else np.from_dlpack(block.hmacro)  # pyright: ignore[reportArgumentType,reportAssignmentType]
 
-        def get_macro_view(macro: int) -> np.ndarray | macro_view_SP_D3Q27_CUM_ConstInflow:
+        def get_macro_view(macro: int) -> np.ndarray | macro_view_SP:
             if use_distributed_view:
                 return getMacroView(block.hmacro, int(macro))
             assert hmacro_np is not None

@@ -6,6 +6,8 @@ set(unit_test_sources
     test_outflow_gather3d.cu
     test_streaming_patterns.cu
     test_inflow_moment.cu
+    test_inlet_regions.cu
+    test_inlet_regions_state.cu
     test_decomposition.cu
     test_bc_symmetry.cu
     test_streaming_mpi.cu

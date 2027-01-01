@@ -47,7 +47,7 @@ with optional Python bindings via nanobind and distributed execution through CUD
 | Change 3D streaming pattern | `include/lbm3d/d3q27/streaming_*.h` | Select `D3Q27_STREAMING_{AA,AB_PULL,AB_PUSH,ESO_TWIST,ESO_PULL,ESO_PUSH}` in the sim's CONFIG; the `D3Q27_STREAMING` alias in `streaming.h` (A-B pull default) follows the `TNL_LBM_STREAMING_PATTERN` CMake selection |
 | Change 2D streaming pattern | `include/lbm3d/d2q9/streaming_*.h` | Select `D2Q9_STREAMING_{AA,AB_PULL,AB_PUSH,ESO_TWIST,ESO_PULL,ESO_PUSH}` in the sim's CONFIG; the `D2Q9_STREAMING` alias in `streaming.h` (A-B pull default) follows the `TNL_LBM_STREAMING_PATTERN` CMake selection |
 | Simulation driver loop | `include/lbm3d/core.h` | `execute<STATE>(state)` orchestrates init/update/finalize |
-| Python binding surface | `pytnl_lbm/pytnl_lbm.cpp` | Exports one concrete `SP_D3Q27_CUM_ConstInflow` instantiation |
+| Python binding surface | `pytnl_lbm/pytnl_lbm.cpp` | Exports the `SP_D3Q27_CUM_InletRegions` instantiation; shared BC/MACRO aux types are attached from a type-indexed cache (nanobind registers each C++ type once) |
 | 3D example simulations | `sim_NSE/*.cu`, `sim_NSE_ADE/*.cu`, `sim_adjoint/*.cu` | Each `int main()` is a standalone CMake executable |
 | 2D example simulations | `sim_2D/*.cu` | sim2d_1 (channel+hole), sim2d_2 (Poiseuille), sim2d_Taylor_Green, sim2d_hills |
 | Unit-test C++ binary | `tests/unit/*.cu` | doctest cases compiled into one binary |
@@ -104,6 +104,10 @@ with optional Python bindings via nanobind and distributed execution through CUD
 - **Python**: `pyproject.toml` targets Python 3.12; bindings are optional via `TNL_LBM_BUILD_PYTHON`.
 - **No CTest**: Tests are shell scripts invoked post-build, not registered with CMake.
 - **doctest**: C++ unit tests (tests/unit/*.cu) use doctest `TEST_SUITE_BEGIN`/`TEST_SUITE_END`; one binary per module (`test_cpp_units`).
+- **Interior planes need explicit (axis, sign) provenance**: interior geometry (a voxelized pipe inlet) cannot infer the flow direction from neighbors, so interior inflow planes must be authored via `addInletRegion(axis, sign, ...)`; `discover` controls only complement labeling on bounding and authored planes.
+  Automatic discovery without authored provenance is limited to bounding planes `0`/`N-1`; unclaimed `GEO_INFLOW_MOMENT` cells on other planes are rejected (author their plane explicitly), while complementary regions on authored interior planes are still discovered.
+  Authored inlet regions need the fluid domain on their inward side and `GEO_NOTHING` (or the domain edge on bounding planes) on their outward side; inside the domain, `finalizeInletRegions` carves the outward one-cell layer (walls and existing `GEO_NOTHING` layers yield; anything else throws) and mirror-validates every live authored claim against `detectBCFace` and the region's own (axis, sign).
+  After `reset()`, `State::SimInit()` runs `LBM::validateFaceDetectedBC` on the final device map after map-halo synchronization, requiring exactly one interior axis-neighbor per face-detecting BC site; on restart, `setupBoundaries()` rebuilds and mirror-validates the authored claims from the simulation's boundary definitions.
 
 ## ANTI-PATTERNS (THIS PROJECT)
 
@@ -130,6 +134,29 @@ with optional Python bindings via nanobind and distributed execution through CUD
   both patterns; D2Q9 carries a `template <int AXIS, int SIGN>` body
   (constexpr slot arithmetic) instantiated per face in the preCollision
   switch.
+- **Widening the universal kernel-argument struct pays on EVERY kernel**:
+  the inlet-region design (extra per-cell maps and records inside `LBM_Data`)
+  cost -2.4% on the hills A-B benchmark in every source shape tried (packed
+  face / ghost-scan / SD.inflow gate moved out of the fused case): the
+  fused D2Q9 kernel went REG 40->44 with a +32B argument block, and the
+  SASS of all three shapes is byte-identical to "committed + 32B of
+  payload" — ptxas reseats around the bigger param block regardless of what
+  the added members are for (evidence .omo/evidence/bench-glups/20260903-*,
+  probe binary SASS diff = 0 lines). The rule drawn from it: **only
+  inlet-region-capable DATA structs may carry inlet regions state**. The claim map
+  and the compressed per-site velocity table live in
+  `NSE_Data_InletRegions` (`LBM_Data`/`NSE_Data` carry nothing, the
+  `has_inlet_regions_v` trait controls the block's claim-map allocation,
+  upload, and publication); with the payload out of the universal path the
+  legacy fused kernel is bit-identical to committed (sha256-verified SASS).
+  Init-time management is sim-side: the sim's `StateLocal` owns an
+  `InletRegionsState` and drives the universal free functions
+  (`addInletRegion`, `finalizeInletRegions` = ghost carve + detector-mirror
+  validation + discovery + replicated site-velocity resolution); velocity
+  semantics (UNIFORM amplitude on the inward normal, PARABOLIC scale·weight
+  over the DATA base) are resolved fully on the host, so the kernel reads
+  exactly one per-cell site id plus D velocity components and never touches
+  a record or a factor.
 - **Verifying FP-bitwise contracts in test kernels only**: `lbm_fma_rn` pins
   tuned against fp-contract fusion spots in a small test kernel do not
   guarantee the same contractions in the larger fused production kernel; the
@@ -143,7 +170,7 @@ with optional Python bindings via nanobind and distributed execution through CUD
 - **Streaming pattern as a template policy**: every `*_STREAMING_*` struct carries `DFMAX` (number of DF arrays) and `output_df`; pattern predicates are variable templates specialized next to each struct — `is_AA_v` / `is_AB_PULL_v` / `is_AB_PUSH_v` (identity), `twisted_layout_v` (twisted initial DF storage), `requires_ghost_layer_v` (cross-site streaming requires the ghost-layer idiom) — and all pattern-dependent branches are `if constexpr` on them. The esoteric patterns add `is_ESO_TWIST_v` / `is_ESO_PULL_v` / `is_ESO_PUSH_v` (identity) and `is_esoteric_in_place_v` (all three in-place pairs schemes) with an `is_pair_head` helper (odd-numbered slot of each opposite direction pair). `LBM_CONFIG` instantiates `DATA = _DATA<TRAITS, STREAMING::DFMAX>` so the kernel-argument `dfs[]` array is pattern-sized. The legacy `TNL_LBM_STREAMING_PATTERN_*` macros are consulted only by the three `streaming.h` umbrella aliases.
 - **Traits-driven arrays**: Type aliases encode host/device and content (`__hmap_array_t`, `__dlat_array_t`, `__hmacro_array_t`).
 - **nanobind exports**: All export functions follow `export_<Thing>(m, "Name")`;
-  the module exposes one fully-instantiated D3Q27 cumulant configuration.
+  the module exposes the `InletRegions` D3Q27 cumulant configuration (its unfinalized base-velocity fallback also covers uniform inflow).
 - **Unified error calculation**: 2D verification sims (sim2d_2, sim2d_Taylor_Green, sim_2) share the same error calculation pattern: `_vx`/`_vy`/`_vz` naming, `to_phys` lambda, structured bindings, `hmap`+`isFluid||isPeriodic` guard.
 
 ## COMMANDS

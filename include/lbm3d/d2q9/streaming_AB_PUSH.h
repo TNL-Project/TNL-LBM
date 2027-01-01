@@ -27,15 +27,11 @@ struct D2Q9_STREAMING_AB_PUSH
 	__cuda_callable__ static void
 	postCollisionStreaming(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm_unused, idx z, idx zp_unused)
 	{
-		SD.df(df_out, dir9::zz, x, y, z) = KS.f[dir9::zz];
-		SD.df(df_out, dir9::pz, xp, y, z) = KS.f[dir9::pz];
-		SD.df(df_out, dir9::mz, xm, y, z) = KS.f[dir9::mz];
-		SD.df(df_out, dir9::zp, x, yp, z) = KS.f[dir9::zp];
-		SD.df(df_out, dir9::zm, x, ym, z) = KS.f[dir9::zm];
-		SD.df(df_out, dir9::pp, xp, yp, z) = KS.f[dir9::pp];
-		SD.df(df_out, dir9::mm, xm, ym, z) = KS.f[dir9::mm];
-		SD.df(df_out, dir9::pm, xp, ym, z) = KS.f[dir9::pm];
-		SD.df(df_out, dir9::mp, xm, yp, z) = KS.f[dir9::mp];
+		for (int i = 0; i < 9; i++) {
+			const idx tx = dir9_cx(i) > 0 ? xp : (dir9_cx(i) < 0 ? xm : x);
+			const idx ty = dir9_cy(i) > 0 ? yp : (dir9_cy(i) < 0 ? ym : y);
+			SD.df(df_out, i, tx, ty, z) = KS.f[i];
+		}
 	}
 
 	// the post-stream populations sit at their own site: identity read
@@ -51,19 +47,6 @@ struct D2Q9_STREAMING_AB_PUSH
 	__cuda_callable__ static void streaming(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm, idx z, idx zp)
 	{
 		streaming(df_cur, SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
-	}
-
-	// streaming with bounce-back rule applied: identity read, then swap all 4
-	// opposite DF pairs (the same effect as the GEO_WALL bounce-back collision)
-	template <typename LBM_DATA, typename LBM_KS>
-	__cuda_callable__ static void
-	streamingBounceBack(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm_unused, idx z, idx zp_unused)
-	{
-		streaming(SD, KS, xm, x, xp, ym, y, yp, zm_unused, z, zp_unused);
-		TNL::swap(KS.f[dir9::mm], KS.f[dir9::pp]);
-		TNL::swap(KS.f[dir9::mz], KS.f[dir9::pz]);
-		TNL::swap(KS.f[dir9::mp], KS.f[dir9::pm]);
-		TNL::swap(KS.f[dir9::zm], KS.f[dir9::zp]);
 	}
 
 	// Outflow-pass gather for an arbitrary face, in the post-stream layout

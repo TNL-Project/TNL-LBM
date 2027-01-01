@@ -33,39 +33,16 @@ struct D2Q9_STREAMING_ESO_PUSH
 	__cuda_callable__ static void
 	postCollisionStreaming(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm_unused, idx z, idx zp_unused)
 	{
-		if (! SD.even_iter) {
-			// heads written to their own slot at the own site, tails pushed to
-			// the tail slot at the upwind neighbor (opposite of c_h)
-			SD.df(df_cur, dir9::pz, x, y, z) = KS.f[dir9::pz];
-			SD.df(df_cur, dir9::mz, xm, y, z) = KS.f[dir9::mz];
-
-			SD.df(df_cur, dir9::zp, x, y, z) = KS.f[dir9::zp];
-			SD.df(df_cur, dir9::zm, x, ym, z) = KS.f[dir9::zm];
-
-			SD.df(df_cur, dir9::pp, x, y, z) = KS.f[dir9::pp];
-			SD.df(df_cur, dir9::mm, xm, ym, z) = KS.f[dir9::mm];
-
-			SD.df(df_cur, dir9::pm, x, y, z) = KS.f[dir9::pm];
-			SD.df(df_cur, dir9::mp, xm, yp, z) = KS.f[dir9::mp];
-
-			SD.df(df_cur, dir9::zz, x, y, z) = KS.f[dir9::zz];
-		}
-		else {
-			// tails written to the head slot at the upwind neighbor,
-			// heads to the tail slot at the own site
-			SD.df(df_cur, dir9::mz, x, y, z) = KS.f[dir9::pz];
-			SD.df(df_cur, dir9::pz, xm, y, z) = KS.f[dir9::mz];
-
-			SD.df(df_cur, dir9::zm, x, y, z) = KS.f[dir9::zp];
-			SD.df(df_cur, dir9::zp, x, ym, z) = KS.f[dir9::zm];
-
-			SD.df(df_cur, dir9::mm, x, y, z) = KS.f[dir9::pp];
-			SD.df(df_cur, dir9::pp, xm, ym, z) = KS.f[dir9::mm];
-
-			SD.df(df_cur, dir9::mp, x, y, z) = KS.f[dir9::pm];
-			SD.df(df_cur, dir9::pm, xm, yp, z) = KS.f[dir9::mp];
-
-			SD.df(df_cur, dir9::zz, x, y, z) = KS.f[dir9::zz];
+		for (int i = 0; i < 9; i++) {
+			const int slot = SD.even_iter ? opposite_direction(i) : i;
+			if (is_pair_head(i)) {
+				SD.df(df_cur, slot, x, y, z) = KS.f[i];
+			}
+			else {
+				const idx tx = dir9_cx(i) > 0 ? xp : (dir9_cx(i) < 0 ? xm : x);
+				const idx ty = dir9_cy(i) > 0 ? yp : (dir9_cy(i) < 0 ? ym : y);
+				SD.df(df_cur, slot, tx, ty, z) = KS.f[i];
+			}
 		}
 	}
 
@@ -73,52 +50,17 @@ struct D2Q9_STREAMING_ESO_PUSH
 	__cuda_callable__ static void
 	streaming(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm_unused, idx z, idx zp_unused)
 	{
-		if (! SD.even_iter) {
-			// heads from the tail slot at the upwind neighbor, tails from the
-			// head slot at the own site
-			KS.f[dir9::pz] = TNL::Backend::ldg(SD.df(df_cur, dir9::mz, xm, y, z));
-			KS.f[dir9::mz] = TNL::Backend::ldg(SD.df(df_cur, dir9::pz, x, y, z));
-
-			KS.f[dir9::zp] = TNL::Backend::ldg(SD.df(df_cur, dir9::zm, x, ym, z));
-			KS.f[dir9::zm] = TNL::Backend::ldg(SD.df(df_cur, dir9::zp, x, y, z));
-
-			KS.f[dir9::pp] = TNL::Backend::ldg(SD.df(df_cur, dir9::mm, xm, ym, z));
-			KS.f[dir9::mm] = TNL::Backend::ldg(SD.df(df_cur, dir9::pp, x, y, z));
-
-			KS.f[dir9::pm] = TNL::Backend::ldg(SD.df(df_cur, dir9::mp, xm, yp, z));
-			KS.f[dir9::mp] = TNL::Backend::ldg(SD.df(df_cur, dir9::pm, x, y, z));
-
-			KS.f[dir9::zz] = TNL::Backend::ldg(SD.df(df_cur, dir9::zz, x, y, z));
+		for (int i = 0; i < 9; i++) {
+			const int slot = SD.even_iter ? i : opposite_direction(i);
+			if (is_pair_head(i)) {
+				const idx sx = dir9_cx(i) > 0 ? xm : (dir9_cx(i) < 0 ? xp : x);
+				const idx sy = dir9_cy(i) > 0 ? ym : (dir9_cy(i) < 0 ? yp : y);
+				KS.f[i] = TNL::Backend::ldg(SD.df(df_cur, slot, sx, sy, z));
+			}
+			else {
+				KS.f[i] = TNL::Backend::ldg(SD.df(df_cur, slot, x, y, z));
+			}
 		}
-		else {
-			KS.f[dir9::pz] = TNL::Backend::ldg(SD.df(df_cur, dir9::pz, xm, y, z));
-			KS.f[dir9::mz] = TNL::Backend::ldg(SD.df(df_cur, dir9::mz, x, y, z));
-
-			KS.f[dir9::zp] = TNL::Backend::ldg(SD.df(df_cur, dir9::zp, x, ym, z));
-			KS.f[dir9::zm] = TNL::Backend::ldg(SD.df(df_cur, dir9::zm, x, y, z));
-
-			KS.f[dir9::pp] = TNL::Backend::ldg(SD.df(df_cur, dir9::pp, xm, ym, z));
-			KS.f[dir9::mm] = TNL::Backend::ldg(SD.df(df_cur, dir9::mm, x, y, z));
-
-			KS.f[dir9::pm] = TNL::Backend::ldg(SD.df(df_cur, dir9::pm, xm, yp, z));
-			KS.f[dir9::mp] = TNL::Backend::ldg(SD.df(df_cur, dir9::mp, x, y, z));
-
-			KS.f[dir9::zz] = TNL::Backend::ldg(SD.df(df_cur, dir9::zz, x, y, z));
-		}
-	}
-
-	// streaming with the bounce-back rule applied: the identity write-back of
-	// this pattern preserves the implicit bounce-back of the esoteric schemes
-	// (a swapped wall cell writes back exactly what it read)
-	template <typename LBM_DATA, typename LBM_KS>
-	__cuda_callable__ static void
-	streamingBounceBack(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm_unused, idx z, idx zp_unused)
-	{
-		streaming(SD, KS, xm, x, xp, ym, y, yp, zm_unused, z, zp_unused);
-		TNL::swap(KS.f[dir9::mm], KS.f[dir9::pp]);
-		TNL::swap(KS.f[dir9::mz], KS.f[dir9::pz]);
-		TNL::swap(KS.f[dir9::mp], KS.f[dir9::pm]);
-		TNL::swap(KS.f[dir9::zm], KS.f[dir9::zp]);
 	}
 
 	// Outflow-pass gather (a separate kernel launched before the main one for

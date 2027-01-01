@@ -22,13 +22,12 @@ struct D3Q7_STREAMING_AB_PUSH
 	__cuda_callable__ static void
 	postCollisionStreaming(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm, idx z, idx zp)
 	{
-		SD.df(df_out, dir27::mzz, xm, y, z) = KS.f[dir27::mzz];
-		SD.df(df_out, dir27::zmz, x, ym, z) = KS.f[dir27::zmz];
-		SD.df(df_out, dir27::zzm, x, y, zm) = KS.f[dir27::zzm];
-		SD.df(df_out, dir27::zzz, x, y, z) = KS.f[dir27::zzz];
-		SD.df(df_out, dir27::zzp, x, y, zp) = KS.f[dir27::zzp];
-		SD.df(df_out, dir27::zpz, x, yp, z) = KS.f[dir27::zpz];
-		SD.df(df_out, dir27::pzz, xp, y, z) = KS.f[dir27::pzz];
+		for (int i = 0; i < 7; i++) {
+			const idx tx = dir27_cx(i) > 0 ? xp : (dir27_cx(i) < 0 ? xm : x);
+			const idx ty = dir27_cy(i) > 0 ? yp : (dir27_cy(i) < 0 ? ym : y);
+			const idx tz = dir27_cz(i) > 0 ? zp : (dir27_cz(i) < 0 ? zm : z);
+			SD.df(df_out, i, tx, ty, tz) = KS.f[i];
+		}
 	}
 
 	// the post-stream populations sit at their own site: identity read

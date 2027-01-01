@@ -27,33 +27,12 @@ struct D3Q27_STREAMING_AB_PULL
 	__cuda_callable__ static void
 	streaming(uint8_t type, LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm, idx z, idx zp)
 	{
-		KS.f[dir27::mmm] = TNL::Backend::ldg(SD.df(type, dir27::mmm, xp, yp, zp));
-		KS.f[dir27::mmz] = TNL::Backend::ldg(SD.df(type, dir27::mmz, xp, yp, z));
-		KS.f[dir27::mmp] = TNL::Backend::ldg(SD.df(type, dir27::mmp, xp, yp, zm));
-		KS.f[dir27::mzm] = TNL::Backend::ldg(SD.df(type, dir27::mzm, xp, y, zp));
-		KS.f[dir27::mzz] = TNL::Backend::ldg(SD.df(type, dir27::mzz, xp, y, z));
-		KS.f[dir27::mzp] = TNL::Backend::ldg(SD.df(type, dir27::mzp, xp, y, zm));
-		KS.f[dir27::mpm] = TNL::Backend::ldg(SD.df(type, dir27::mpm, xp, ym, zp));
-		KS.f[dir27::mpz] = TNL::Backend::ldg(SD.df(type, dir27::mpz, xp, ym, z));
-		KS.f[dir27::mpp] = TNL::Backend::ldg(SD.df(type, dir27::mpp, xp, ym, zm));
-		KS.f[dir27::zmm] = TNL::Backend::ldg(SD.df(type, dir27::zmm, x, yp, zp));
-		KS.f[dir27::zmz] = TNL::Backend::ldg(SD.df(type, dir27::zmz, x, yp, z));
-		KS.f[dir27::zmp] = TNL::Backend::ldg(SD.df(type, dir27::zmp, x, yp, zm));
-		KS.f[dir27::zzm] = TNL::Backend::ldg(SD.df(type, dir27::zzm, x, y, zp));
-		KS.f[dir27::zzz] = TNL::Backend::ldg(SD.df(type, dir27::zzz, x, y, z));
-		KS.f[dir27::zzp] = TNL::Backend::ldg(SD.df(type, dir27::zzp, x, y, zm));
-		KS.f[dir27::zpm] = TNL::Backend::ldg(SD.df(type, dir27::zpm, x, ym, zp));
-		KS.f[dir27::zpz] = TNL::Backend::ldg(SD.df(type, dir27::zpz, x, ym, z));
-		KS.f[dir27::zpp] = TNL::Backend::ldg(SD.df(type, dir27::zpp, x, ym, zm));
-		KS.f[dir27::pmm] = TNL::Backend::ldg(SD.df(type, dir27::pmm, xm, yp, zp));
-		KS.f[dir27::pmz] = TNL::Backend::ldg(SD.df(type, dir27::pmz, xm, yp, z));
-		KS.f[dir27::pmp] = TNL::Backend::ldg(SD.df(type, dir27::pmp, xm, yp, zm));
-		KS.f[dir27::pzm] = TNL::Backend::ldg(SD.df(type, dir27::pzm, xm, y, zp));
-		KS.f[dir27::pzz] = TNL::Backend::ldg(SD.df(type, dir27::pzz, xm, y, z));
-		KS.f[dir27::pzp] = TNL::Backend::ldg(SD.df(type, dir27::pzp, xm, y, zm));
-		KS.f[dir27::ppm] = TNL::Backend::ldg(SD.df(type, dir27::ppm, xm, ym, zp));
-		KS.f[dir27::ppz] = TNL::Backend::ldg(SD.df(type, dir27::ppz, xm, ym, z));
-		KS.f[dir27::ppp] = TNL::Backend::ldg(SD.df(type, dir27::ppp, xm, ym, zm));
+		for (int i = 0; i < 27; i++) {
+			const idx sx = dir27_cx(i) > 0 ? xm : (dir27_cx(i) < 0 ? xp : x);
+			const idx sy = dir27_cy(i) > 0 ? ym : (dir27_cy(i) < 0 ? yp : y);
+			const idx sz = dir27_cz(i) > 0 ? zm : (dir27_cz(i) < 0 ? zp : z);
+			KS.f[i] = TNL::Backend::ldg(SD.df(type, i, sx, sy, sz));
+		}
 	}
 
 	template <typename LBM_DATA, typename LBM_KS>

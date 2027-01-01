@@ -2,6 +2,7 @@
 
 // umbrella include for the default D3Q27 model (State, LBM_CONFIG, streaming patterns, BCs)
 #include "lbm3d/core.h"	 // IWYU pragma: keep
+#include "lbm3d/inlet_regions_lbm.h"
 
 // Minimal simulation used to test checkpointing and simulation restart.
 //
@@ -25,26 +26,35 @@ struct StateLocal : State<NSE>
 	using dreal = typename TRAITS::dreal;
 	using lat_t = Lattice<3, real, idx>;
 
+	InletRegionsState<TRAITS> regions;
+
 	StateLocal(const std::string& id, const TNL::MPI::Comm& communicator, lat_t lat, const std::string& adiosConfigPath = "adios2.xml")
 	: State<NSE>(id, communicator, std::move(lat), adiosConfigPath)
 	{}
 
 	void setupBoundaries() override
 	{
-		nse.setBoundaryX(1, BC::GEO_INFLOW_MOMENT);						  // inflow
-		nse.setBoundaryX(nse.lat.global.x() - 2, BC::GEO_OUTFLOW_RIGHT);  // outflow
-		nse.setBoundaryY(1, BC::GEO_WALL);								  // bottom
-		nse.setBoundaryY(nse.lat.global.y() - 2, BC::GEO_WALL);			  // top
-		nse.setBoundaryZ(1, BC::GEO_WALL);								  // front
-		nse.setBoundaryZ(nse.lat.global.z() - 2, BC::GEO_WALL);			  // back
+		const idx X = nse.lat.global.x();
+		const idx Y = nse.lat.global.y();
+		const idx Z = nse.lat.global.z();
+		addInletRegion(
+			nse, regions, 0, -1, 1, idx3d{1, 2, 2}, idx3d{1, Y - 3, Z - 3}, ProfileType::UNIFORM, static_cast<dreal>(nse.lat.phys2lbmVelocity(0.2))
+		);
+		nse.setBoundaryX(X - 2, BC::GEO_OUTFLOW_RIGHT);	 // outflow
+		nse.setBoundaryY(1, BC::GEO_WALL);				 // bottom
+		nse.setBoundaryY(Y - 2, BC::GEO_WALL);			 // top
+		nse.setBoundaryZ(1, BC::GEO_WALL);				 // front
+		nse.setBoundaryZ(Z - 2, BC::GEO_WALL);			 // back
 
 		// extra layer needed due to the ghost-layer idiom
 		nse.setBoundaryX(0, BC::GEO_NOTHING);
-		nse.setBoundaryX(nse.lat.global.x() - 1, BC::GEO_NOTHING);
+		nse.setBoundaryX(X - 1, BC::GEO_NOTHING);
 		nse.setBoundaryY(0, BC::GEO_NOTHING);
-		nse.setBoundaryY(nse.lat.global.y() - 1, BC::GEO_NOTHING);
+		nse.setBoundaryY(Y - 1, BC::GEO_NOTHING);
 		nse.setBoundaryZ(0, BC::GEO_NOTHING);
-		nse.setBoundaryZ(nse.lat.global.z() - 1, BC::GEO_NOTHING);
+		nse.setBoundaryZ(Z - 1, BC::GEO_NOTHING);
+
+		finalizeInletRegions(nse, regions);
 	}
 
 	[[nodiscard]] std::vector<std::string> getOutputDataNames() const override
@@ -107,7 +117,7 @@ void run(const std::string& adios_config, int resolution, int iterations, int ch
 	using NSE_CONFIG = LBM_CONFIG<
 		TRAITS,
 		D3Q27_KernelStruct,
-		NSE_Data_ConstInflow,
+		NSE_Data_InletRegions,
 		COLL,
 		typename COLL::EQ,
 		D3Q27_STREAMING<TRAITS>,
