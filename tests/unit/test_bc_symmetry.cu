@@ -69,7 +69,38 @@ static KS makeKS()
 	return ks;
 }
 
+static void applySymmetryReference(KS& ks, std::uint8_t ghosts)
+{
+	for (int code = 0; code < 9; code++) {
+		if (code == 4)
+			continue;
+		const int ex = code / 3;
+		const int ey = code % 3;
+		const bool cx = ex != 1 && (ghosts & (ex == 2 ? bc_face::XM : bc_face::XP)) != 0;
+		const bool cy = ey != 1 && (ghosts & (ey == 2 ? bc_face::YM : bc_face::YP)) != 0;
+		if (cx || cy) {
+			const int src = 3 * (cx ? 2 - ex : ex) + (cy ? 2 - ey : ey);
+			ks.f[BC::sym_dir_slot(code)] = ks.f[BC::sym_dir_slot(src)];
+		}
+	}
+}
+
 TEST_SUITE_BEGIN("bcsymmetry");
+
+TEST_CASE("bcsymmetry: legal-ghost-masks")
+{
+	for (std::uint8_t ghosts = 0; ghosts < 16; ghosts++) {
+		if (((ghosts & bc_face::XM) != 0 && (ghosts & bc_face::XP) != 0) || ((ghosts & bc_face::YM) != 0 && (ghosts & bc_face::YP) != 0))
+			continue;
+		CAPTURE(ghosts);
+		KS actual = makeKS();
+		KS expected = makeKS();
+		BC::applySymmetry(actual, ghosts);
+		applySymmetryReference(expected, ghosts);
+		for (int i = 0; i < 9; i++)
+			CHECK(actual.f[i] == expected.f[i]);
+	}
+}
 
 // no symmetry neighbor → KS unchanged
 TEST_CASE("bcsymmetry: no-symmetry-neighbor")
@@ -294,7 +325,41 @@ static KS3 makeKS3()
 	return ks;
 }
 
+static void applySymmetryReference3(KS3& ks, std::uint8_t ghosts)
+{
+	for (int code = 0; code < 27; code++) {
+		const int ex = code / 9;
+		const int ey = code / 3 % 3;
+		const int ez = code % 3;
+		const bool cx = ex != 1 && (ghosts & (ex == 2 ? bc_face::XM : bc_face::XP)) != 0;
+		const bool cy = ey != 1 && (ghosts & (ey == 2 ? bc_face::YM : bc_face::YP)) != 0;
+		const bool cz = ez != 1 && (ghosts & (ez == 2 ? bc_face::ZM : bc_face::ZP)) != 0;
+		if (cx || cy || cz) {
+			const int src = 9 * (cx ? 2 - ex : ex) + 3 * (cy ? 2 - ey : ey) + (cz ? 2 - ez : ez);
+			ks.f[BC3::sym_dir_slot(code)] = ks.f[BC3::sym_dir_slot(src)];
+		}
+	}
+}
+
 TEST_SUITE_BEGIN("bcsymmetry3d");
+
+TEST_CASE("bcsymmetry3d: legal-ghost-masks")
+{
+	for (std::uint8_t ghosts = 0; ghosts < 64; ghosts++) {
+		const bool opposingX = (ghosts & bc_face::XM) != 0 && (ghosts & bc_face::XP) != 0;
+		const bool opposingY = (ghosts & bc_face::YM) != 0 && (ghosts & bc_face::YP) != 0;
+		const bool opposingZ = (ghosts & bc_face::ZM) != 0 && (ghosts & bc_face::ZP) != 0;
+		if (opposingX || opposingY || opposingZ)
+			continue;
+		CAPTURE(ghosts);
+		KS3 actual = makeKS3();
+		KS3 expected = makeKS3();
+		BC3::applySymmetry(actual, ghosts);
+		applySymmetryReference3(expected, ghosts);
+		for (int i = 0; i < 27; i++)
+			CHECK(actual.f[i] == expected.f[i]);
+	}
+}
 
 TEST_CASE("bcsymmetry3d: no-symmetry-neighbor")
 {

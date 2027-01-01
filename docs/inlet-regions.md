@@ -117,9 +117,8 @@ The dispatch face comes from `detectBCFace` for claimed and unclaimed cells alik
 region an interior inward side and a `GEO_NOTHING` outward side or the domain edge, so the detector's interior-side scan
 (also its form before this feature) resolves the face from the map alone and placement on the bounding box versus an
 interior plane does not matter.
-The dispatch shapes in [`moment-bc-derivation.md`](./moment-bc-derivation.md#bitwise-compatibility-and-dispatch) are
-preserved: D2Q9 keeps the `inflowMoment<AXIS, SIGN>` per-face instantiations behind a `switch (face)`, while D3Q27 keeps
-its single runtime body `inflowMoment(face, KS)`.
+The dispatch shape in [`moment-bc-derivation.md`](./moment-bc-derivation.md#bitwise-compatibility-and-dispatch) is
+shared: D2Q9 and D3Q27 both use `inflowMoment<AXIS, SIGN>` per-face instantiations behind a `switch (face)`.
 
 ## Boundary contract: the outward ghost layer and face provenance
 

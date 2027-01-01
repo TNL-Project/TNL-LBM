@@ -92,7 +92,6 @@ struct D2Q9_BC_All
 	template <typename LBM_KS>
 	__cuda_callable__ static void outflowPass(DATA& SD, LBM_KS& KS, map_t mapgi, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm, idx z, idx zp)
 	{
-		const int face = detectBCFace(SD, xm, x, xp, ym, y, yp, z);
 		switch (mapgi) {
 			case GEO_OUTFLOW_EQ:
 				STREAMING::streaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
@@ -103,22 +102,28 @@ struct D2Q9_BC_All
 				STREAMING::postCollisionStreaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
 				break;
 			case GEO_OUTFLOW_RIGHT:
-				STREAMING::streamingOutflow(SD, KS, face, xm, x, xp, ym, y, yp, z);
-				applySymmetryCorner(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
-				COLL::computeDensityAndVelocity(KS);
-				KS.rho = 1;
-				COLL::collision(KS);
-				STREAMING::postCollisionStreaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
-				break;
+				{
+					const int face = detectBCFace(SD, xm, x, xp, ym, y, yp, z);
+					STREAMING::streamingOutflow(SD, KS, face, xm, x, xp, ym, y, yp, z);
+					applySymmetryCorner(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
+					COLL::computeDensityAndVelocity(KS);
+					KS.rho = 1;
+					COLL::collision(KS);
+					STREAMING::postCollisionStreaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
+					break;
+				}
 			case GEO_OUTFLOW_RIGHT_INTERP:
-				STREAMING::streamingOutflowInterp(SD, KS, face, xm, x, xp, ym, y, yp, z);
-				applySymmetryCorner(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
-				COLL::computeDensityAndVelocity(KS);
-				COLL::setEquilibriumDecomposition(KS, 1);
-				KS.rho = 1;
-				COLL::collision(KS);
-				STREAMING::postCollisionStreaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
-				break;
+				{
+					const int face = detectBCFace(SD, xm, x, xp, ym, y, yp, z);
+					STREAMING::streamingOutflowInterp(SD, KS, face, xm, x, xp, ym, y, yp, z);
+					applySymmetryCorner(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
+					COLL::computeDensityAndVelocity(KS);
+					COLL::setEquilibriumDecomposition(KS, 1);
+					KS.rho = 1;
+					COLL::collision(KS);
+					STREAMING::postCollisionStreaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
+					break;
+				}
 		}
 	}
 
@@ -149,9 +154,38 @@ struct D2Q9_BC_All
 		// clang-format on
 	}
 
+	// Static per-face reflection helpers for the pre-sm_120 symmetry closure.
+	template <int FACE, typename LBM_KS>
+	__cuda_callable__ static void reflect(LBM_KS& KS)
+	{
+		if constexpr (FACE == bc_face::XM) {
+			KS.f[dir9::pz] = KS.f[dir9::mz];
+			KS.f[dir9::pp] = KS.f[dir9::mp];
+			KS.f[dir9::pm] = KS.f[dir9::mm];
+		}
+		else if constexpr (FACE == bc_face::XP) {
+			KS.f[dir9::mz] = KS.f[dir9::pz];
+			KS.f[dir9::mm] = KS.f[dir9::pm];
+			KS.f[dir9::mp] = KS.f[dir9::pp];
+		}
+		else if constexpr (FACE == bc_face::YM) {
+			KS.f[dir9::zp] = KS.f[dir9::zm];
+			KS.f[dir9::pp] = KS.f[dir9::pm];
+			KS.f[dir9::mp] = KS.f[dir9::mm];
+		}
+		else if constexpr (FACE == bc_face::YP) {
+			KS.f[dir9::zm] = KS.f[dir9::zp];
+			KS.f[dir9::mm] = KS.f[dir9::mp];
+			KS.f[dir9::pm] = KS.f[dir9::pp];
+		}
+	}
+
 	template <typename LBM_KS>
 	__cuda_callable__ static void applySymmetry(LBM_KS& KS, std::uint8_t ghosts)
 	{
+		// Static copies avoid dynamic KS.f indexing before sm_120, sm_120 keeps the
+		// runtime closure, matching the D3Q27 architecture split.
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 1200
 		for (int code = 0; code < 9; code++) {
 			if (code == 4)
 				continue;  // rest population never crosses a ghost side
@@ -166,6 +200,16 @@ struct D2Q9_BC_All
 				KS.f[sym_dir_slot(code)] = KS.f[sym_dir_slot(src)];
 			}
 		}
+#else
+		if (ghosts & bc_face::XP)
+			reflect<bc_face::XP>(KS);
+		if (ghosts & bc_face::XM)
+			reflect<bc_face::XM>(KS);
+		if (ghosts & bc_face::YP)
+			reflect<bc_face::YP>(KS);
+		if (ghosts & bc_face::YM)
+			reflect<bc_face::YM>(KS);
+#endif
 	}
 
 	// Mirror-precondition for BC cells adjacent to GEO_SYMMETRY planes.

@@ -130,8 +130,7 @@ with optional Python bindings via nanobind and distributed execution through CUD
   mass-conservation regression fails. Neither extreme works — `__noinline__`
   outlines collapse D2Q9 AA throughput (ABI overhead), one runtime-generic
   body for all models regresses D3Q27 AB. The tuned dispatch lives in
-  `bc.h`: D3Q27 carries one runtime-parameterized body called directly in
-  both patterns; D2Q9 carries a `template <int AXIS, int SIGN>` body
+  `bc.h`: both D2Q9 and D3Q27 carry a `template <int AXIS, int SIGN>` body
   (constexpr slot arithmetic) instantiated per face in the preCollision
   switch.
 - **Widening the universal kernel-argument struct pays on EVERY kernel**:

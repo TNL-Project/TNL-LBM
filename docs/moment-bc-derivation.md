@@ -166,7 +166,7 @@ W pair negative-first `(mm + mp)`, corners first, and the axis slot closing the 
 ### D3Q27
 
 The 3D implementation matches the Eichler formulation with the 9 equilibrium moments, using the symmetrized expressions below.
-Full legacy XM body (`GEO_INFLOW_LEFT`, replaced by the runtime-parameterized body called on the detected face):
+Full legacy XM body (`GEO_INFLOW_LEFT`, replaced by the generalized body called on the detected face):
 
 ```cpp
 KS.rho = (dreal) 1.0 / (1 - KS.vx) *
@@ -203,7 +203,7 @@ KS.f[pmp] = (dreal) 0.25 * ((m022 - m011) + (m021 - m012)) - (KS.f[mmp] + KS.f[z
 KS.f[pmm] = (dreal) 0.25 * ((m022 + m011) + (-m021 - m012)) - (KS.f[mmm] + KS.f[zmm]);
 ```
 
-**Match: ✓** — the runtime body on XM reproduces every assignment;
+**Match: ✓** — the generalized body on XM reproduces every assignment;
 note the rebuilt axis slot `pzz` swaps the order of the two tangential axis pairs relative to the density
 (`(zzp + zzm) + (zpz + zmz)` above), which is bitwise-invisible because the IEEE add is commutative,
 so the generalized body keeps a single sum per layer for both uses.
@@ -279,40 +279,38 @@ Instantiating XM recovers the legacy assignment list exactly (up to summation gr
 
 ### Bitwise compatibility and dispatch
 
-There is one source body per model for every face:
-D3Q27's runtime-parameterized `inflowMoment(face, KS)` and D2Q9's template `inflowMoment<AXIS, SIGN>(KS)`.
-The `GEO_INFLOW_MOMENT` case detects the face from the map at runtime, and the two models then dispatch it differently,
-as measured in the fused production kernels:
-
-- **D3Q27** calls the runtime body directly in both streaming patterns —
-  the D3Q27 kernels tolerate the runtime face (and the unified call is the fastest shape measured there).
-- **D2Q9** carries one `template <int AXIS, int SIGN>` body whose slot arithmetic (`T`, the layer slots,
-  the written-layer slots) is all `constexpr`, and the pre-collision switch instantiates it per face (`<0,-1>` XM,
-  `<0,+1>` XP, `<1,+1>` YP, `<1,-1>` YM):
-  a shared runtime-face body loses this folding and was measured worse in D2Q9's small fused kernels (hills A-A ~5%,
-  register/literal pressure) and, unlike the folded instantiations,
-  drifts production values away from the legacy BC (the hills mass-conservation regression check fails at final time) because
-  the production kernel's FP-contraction context differs from the test kernels the pins were verified in.
+There is one source body per model for every face, and both models use the same `template <int AXIS, int SIGN>` pattern:
+the template parameters (`AXIS`, `SIGN`) and the compile-time indices derived from them (`T`/`T1`/`T2` and the named layer slots) are `constexpr`;
+loop-local `ct1`/`ct2` and the in-loop `w`/`z` slot indices are runtime values that the compiler may fold.
+The `GEO_INFLOW_MOMENT` case detects the face from the map at runtime and the pre-collision switch instantiates the body
+per face (`<0,-1>` XM, `<0,+1>` XP, `<1,+1>` YP, `<1,-1>` YM in 2D; plus `<2,+1>` ZP and `<2,-1>` ZM in 3D).
+In D2Q9, a shared runtime-face body loses this folding and was measured worse in the small fused kernels
+(register/literal pressure) and, unlike the folded instantiations,
+can drift production values away from the legacy BC because the production kernel's FP-contraction context differs
+from the test kernels the pins were verified in.
 
 The pre-generalization XM body is no longer carried in source;
-bitwise compatibility with legacy simulations (inflow at a −x-normal face) follows from the construction below and is enforced
-by the production regression suites (`test_d2q9.py`, `test_d3q27_nse.py -k sim_1`).
+the construction below is designed to preserve bitwise compatibility with legacy simulations (inflow at a −x-normal face),
+while the production regression suites (`test_d2q9.py`, `test_d3q27_nse.py -k sim_1`) check physical behavior with
+tolerance-based comparisons rather than bitwise comparisons.
 The remaining faces have no legacy bitwise requirement; their closed forms were validated independently:
 
 - scripted symbolic/numerical check (same constraints as below) over randomized populations;
 - unit suite `test_inflow_moment.cu` (`inflowmoment2d`/`inflowmoment3d`: all 4/6 faces,
   with constraints taken from the moment system itself — mass, momenta, tangential stresses;
   the 3D suite additionally shear and the 3rd/4th-order cross moments `q112`/`q122`/`m22`; written layer exactly `cn == -s`;
-  untouched slots bit-exact), 0 failures in A-B and A-A builds.
+  untouched slots bit-exact); the 0-failure A-B and A-A results recorded during development are historical,
+  not a bitwise comparison of the current kernels.
 
 ### Balanced-pairing construction (bitwise isomorphism on the legacy face)
 
-The generalized bodies reproduce the *computed values* of the pre-generalization XM body bit-exactly on the legacy face (D3Q27's
-runtime body, and D2Q9's `<0,-1>` instantiation;
-established during development by unit suites comparing against the since-removed verbatim specialization:
-0 differing slots over 2000 randomized inputs in both streaming patterns;
-ongoing compatibility is gated by the production regression suites),
-by constructing equal roundings at every point where a plain runtime-parameterized formula would diverge:
+The generalized bodies are constructed to reproduce the *computed values* of the pre-generalization XM body bit-exactly
+on the legacy face (D3Q27 and D2Q9 both instantiate it as `<0,-1>`);
+during development, unit suites comparing against the since-removed verbatim specialization reported
+0 differing slots over 2000 randomized inputs in both streaming patterns.
+Those results are historical for the implementation tested then, and the production regression suites provide
+tolerance-based physical checks rather than bitwise comparisons.
+The construction achieves equal roundings at every point where a plain runtime-parameterized formula would diverge:
 
 - D3Q27 layer sums group the corner mirror pairs
   `((+1,+1)+(−1,−1)) + ((+1,−1)+(−1,+1))` first, then the tangential edge pairs `((+1,0)+(−1,0)) + ((0,+1)+(0,−1))`.
@@ -340,11 +338,8 @@ by constructing equal roundings at every point where a plain runtime-parameteriz
   written last because it reads the just-written corner values.
 
 Nothing in the reconstruction depends on a particular face:
-the pairing and the pins are evaluated through the `AXIS`/`T1`/`T2`/`SIGN` indices — runtime values in D3Q27's single body,
-`constexpr` from the `<AXIS, SIGN>` template parameters in D2Q9 —
-so one source body per model serves all faces (the A-A fused-kernel spill lesson stands).
-Whether production calls it directly (D3Q27) or instantiates it per face (D2Q9) is a dispatch property,
-not a second implementation.
+the pairing and the pins are evaluated through the `AXIS`/`T1`/`T2`/`SIGN` indices, which are `constexpr`
+from the `<AXIS, SIGN>` template parameters in both models, so one source body per model serves all faces.
 
 ## Stability note
 

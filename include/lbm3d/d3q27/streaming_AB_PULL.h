@@ -19,6 +19,9 @@ struct D3Q27_STREAMING_AB_PULL
 	postCollisionStreaming(LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm, idx z, idx zp)
 	{
 		// no streaming actually, write to the (x,y,z) site
+#if defined(__HIP_DEVICE_COMPILE__) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 1200)
+	#pragma unroll
+#endif
 		for (int i = 0; i < 27; i++)
 			SD.df(df_out, i, x, y, z) = KS.f[i];
 	}
@@ -27,6 +30,9 @@ struct D3Q27_STREAMING_AB_PULL
 	__cuda_callable__ static void
 	streaming(uint8_t type, LBM_DATA& SD, LBM_KS& KS, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm, idx z, idx zp)
 	{
+#if defined(__HIP_DEVICE_COMPILE__) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 1200)
+	#pragma unroll
+#endif
 		for (int i = 0; i < 27; i++) {
 			const idx sx = dir27_cx(i) > 0 ? xm : (dir27_cx(i) < 0 ? xp : x);
 			const idx sy = dir27_cy(i) > 0 ? ym : (dir27_cy(i) < 0 ? yp : y);
@@ -65,6 +71,9 @@ struct D3Q27_STREAMING_AB_PULL
 						 : (FACE == bc_face::YM) ? yp
 						 : (FACE == bc_face::ZP) ? zm
 												 : zp;
+#if defined(__HIP_DEVICE_COMPILE__) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 1200)
+	#pragma unroll
+#endif
 		for (int i = 0; i < 27; i++) {
 			// normal coordinate: the anchor column; tangential: -c offsets (pull scheme)
 			idx sx;
@@ -147,6 +156,9 @@ struct D3Q27_STREAMING_AB_PULL
 						 : (FACE == bc_face::YM) ? yp
 						 : (FACE == bc_face::ZP) ? zm
 												 : zp;
+#if defined(__HIP_DEVICE_COMPILE__) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 1200)
+	#pragma unroll
+#endif
 		for (int i = 0; i < 27; i++) {
 			const int cn = (axis == 0) ? dir27_cx(i) : (axis == 1) ? dir27_cy(i) : dir27_cz(i);	 // normal component of c_i
 			// site in the anchor column and site in the own column, tangential -c offsets

@@ -3,20 +3,19 @@
  * (GEO_INFLOW_MOMENT), both D3Q27 and D2Q9.
  *
  * For every domain face construction (normal axis + outward sign) the
- * generalized moment BC (D3Q27: BC::inflowMoment(face, KS) runtime body;
- * D2Q9: BC::inflowMoment<AXIS, SIGN>(KS) per-face instantiations - see
- * docs/moment-bc-derivation.md) must satisfy the Eichler moment system
+ * generalized moment BC (D3Q27 and D2Q9: BC::inflowMoment<AXIS, SIGN>(KS)
+ * per-face instantiations - see docs/moment-bc-derivation.md) must satisfy the Eichler moment system
  * after the write: mass, three momentum components, the two tangential
  * second-order stresses, the tangential shear, and the 3rd/4th-order
  * cross-moments at their equilibrium values, with the not-to-be-written
  * layers left bit-untouched. The expectations are computed from the
  * population moments directly (ground truth = the moment system itself), so
  * a wrong formula cannot hide behind matching arithmetic.
- * On the legacy face (XM) the body evaluates the pre-generalization
- * expression tree bit-exactly by construction; bitwise compatibility with
- * legacy simulations is enforced by the production regression suites
- * (tests/regression/test_d2q9.py, tests/regression/test_d3q27_nse.py sim_1)
- * rather than by a local duplicate XM body here.
+ * On the legacy face (XM) the body is constructed to preserve the
+ * pre-generalization expression tree's rounding; the production regression
+ * suites (tests/regression/test_d2q9.py, tests/regression/test_d3q27_nse.py
+ * sim_1) check physical behavior with tolerances rather than bitwise
+ * comparisons, so there is no local duplicate XM body here.
  */
 
 #include <doctest/doctest.h>
@@ -32,6 +31,7 @@
 #include "lbm3d/d3q27/streaming.h"
 #include "lbm3d/d3q27/bc.h"
 #include "lbm3d/d3q27/col_srt.h"
+#include "lbm3d/d3q27/eq_well.h"
 #include "lbm3d/d3q27/macro.h"
 
 using TRAITS = Traits<double>;	// dreal = double: control precision for constraint comparisons
@@ -87,12 +87,60 @@ using COLL3 = D3Q27_SRT<TRAITS3>;
 using CONFIG3 =
 	LBM_CONFIG<TRAITS3, D3Q27_KernelStruct, NSE_Data, COLL3, COLL3::EQ, D3Q27_STREAMING<TRAITS3>, D3Q27_BC_All, D3Q27_MACRO_Default<TRAITS3>>;
 using BC3 = CONFIG3::BC;
+using COLL3Well = D3Q27_COMMON_WELL<TRAITS3, D3Q27_EQ_WELL<TRAITS3>>;
+using CONFIG3Well =
+	LBM_CONFIG<TRAITS3, D3Q27_KernelStruct, NSE_Data, COLL3Well, COLL3Well::EQ, D3Q27_STREAMING<TRAITS3>, D3Q27_BC_All, D3Q27_MACRO_Default<TRAITS3>>;
+using BC3Well = CONFIG3Well::BC;
 
 // driver kernel: run the inflow moment body for one face on one KS
 __global__ void runInflowMoment3D(int face, KS3 in, KS3* out)
 {
 	*out = in;
-	BC3::inflowMoment(face, *out);
+	switch (face) {
+		case bc_face::XM:
+			BC3::inflowMoment<0, -1>(*out);
+			break;
+		case bc_face::XP:
+			BC3::inflowMoment<0, 1>(*out);
+			break;
+		case bc_face::YP:
+			BC3::inflowMoment<1, 1>(*out);
+			break;
+		case bc_face::YM:
+			BC3::inflowMoment<1, -1>(*out);
+			break;
+		case bc_face::ZP:
+			BC3::inflowMoment<2, 1>(*out);
+			break;
+		case bc_face::ZM:
+			BC3::inflowMoment<2, -1>(*out);
+			break;
+	}
+}
+
+__global__ void runInflowMoment3DWell(int face, KS3 in, KS3* out)
+{
+	*out = in;
+	switch (face) {
+		case bc_face::XM:
+			BC3Well::inflowMoment<0, -1>(*out);
+			break;
+		case bc_face::XP:
+			BC3Well::inflowMoment<0, 1>(*out);
+			break;
+		case bc_face::YP:
+			BC3Well::inflowMoment<1, 1>(*out);
+			break;
+		case bc_face::YM:
+			BC3Well::inflowMoment<1, -1>(*out);
+			break;
+		case bc_face::ZP:
+			BC3Well::inflowMoment<2, 1>(*out);
+			break;
+		case bc_face::ZM:
+			BC3Well::inflowMoment<2, -1>(*out);
+			break;
+	}
 }
 
 static void checkFace3D(const FaceSpec& fs, const double vel[3])
@@ -115,7 +163,7 @@ static void checkFace3D(const FaceSpec& fs, const double vel[3])
 	const double vt1 = axisComp(vel, fs.t1);
 	const double vt2 = axisComp(vel, fs.t2);
 
-	const auto verify = [&](const KS3& out)
+	const auto verify = [&](const KS3& expected, const KS3& out)
 	{
 		const double rho = out.rho;
 		const double tol = 1e-10 * rho;	 // generous absolute scale, tight relative
@@ -123,7 +171,7 @@ static void checkFace3D(const FaceSpec& fs, const double vel[3])
 		// (i) untouched layers are left bit-exact: every slot with cn != -sign
 		for (int i = 0; i < 27; i++)
 			if (static_cast<int>(dirComp3(i, fs.axis)) != -fs.sign)
-				CHECK_MESSAGE(out.f[i] == in.f[i], "slot ", i, " of face ", fs.face, " must stay untouched");
+				CHECK_MESSAGE(out.f[i] == expected.f[i], "slot ", i, " of face ", fs.face, " must stay untouched");
 
 		// (ii) mass
 		double mass = 0;
@@ -177,10 +225,47 @@ static void checkFace3D(const FaceSpec& fs, const double vel[3])
 		CHECK(written == 9);
 	};
 
-	verify(out);
+	verify(in, out);
+
+	KS3 wellIn = in;
+	for (int i = 0; i < 27; i++)
+		wellIn.f[i] = COLL3Well::toStorage(in.f[i], i);
+	TNL::Containers::Array<KS3, TNL::Devices::Cuda> devWellOut(1);
+	runInflowMoment3DWell<<<1, 1>>>(fs.face, wellIn, devWellOut.getData());
+	TNL::Backend::deviceSynchronize();
+	KS3 wellOut;
+	TNL::Backend::memcpy(&wellOut, devWellOut.getData(), sizeof(KS3), TNL::Backend::MemcpyDeviceToHost);
+
+	KS3 wellExpected = in;
+	KS3 wellPhysical = wellOut;
+	for (int i = 0; i < 27; i++) {
+		wellExpected.f[i] = COLL3Well::fromStorage(wellIn.f, i);
+		wellPhysical.f[i] = COLL3Well::fromStorage(wellOut.f, i);
+		if (static_cast<int>(dirComp3(i, fs.axis)) != -fs.sign)
+			CHECK_MESSAGE(wellOut.f[i] == wellIn.f[i], "well-storage slot ", i, " of face ", fs.face, " must stay untouched");
+	}
+	verify(wellExpected, wellPhysical);
 }
 
 TEST_SUITE_BEGIN("inflowmoment3d");
+
+TEST_CASE("slot-construction")
+{
+	for (const auto& fs : d3q27_faces)
+		for (int cn = -1; cn <= 1; cn++)
+			for (int ct1 = -1; ct1 <= 1; ct1++)
+				for (int ct2 = -1; ct2 <= 1; ct2++) {
+					int expected = -1;
+					for (int i = 0; i < 27; i++)
+						if (dirComp3(i, fs.axis) == cn && dirComp3(i, fs.t1) == ct1 && dirComp3(i, fs.t2) == ct2)
+							expected = i;
+					CAPTURE(fs.face);
+					CAPTURE(cn);
+					CAPTURE(ct1);
+					CAPTURE(ct2);
+					CHECK(BC3::dslot(fs.axis, fs.t1, fs.t2, cn, ct1, ct2) == expected);
+				}
+}
 
 TEST_CASE("faces-constraints")
 {

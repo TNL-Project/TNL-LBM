@@ -110,7 +110,6 @@ struct D3Q27_BC_All
 	template <typename LBM_KS>
 	__cuda_callable__ static void outflowPass(DATA& SD, LBM_KS& KS, map_t mapgi, idx xm, idx x, idx xp, idx ym, idx y, idx yp, idx zm, idx z, idx zp)
 	{
-		const int face = detectBCFace(SD, xm, x, xp, ym, y, yp, zm, z, zp);
 		switch (mapgi) {
 			case GEO_OUTFLOW_EQ:
 				STREAMING::streaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
@@ -121,22 +120,28 @@ struct D3Q27_BC_All
 				STREAMING::postCollisionStreaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
 				break;
 			case GEO_OUTFLOW_RIGHT:
-				STREAMING::streamingOutflow(SD, KS, face, xm, x, xp, ym, y, yp, zm, z, zp);
-				applySymmetryCorner(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
-				COLL::computeDensityAndVelocity(KS);
-				KS.rho = 1;
-				COLL::collision(KS);
-				STREAMING::postCollisionStreaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
-				break;
+				{
+					const int face = detectBCFace(SD, xm, x, xp, ym, y, yp, zm, z, zp);
+					STREAMING::streamingOutflow(SD, KS, face, xm, x, xp, ym, y, yp, zm, z, zp);
+					applySymmetryCorner(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
+					COLL::computeDensityAndVelocity(KS);
+					KS.rho = 1;
+					COLL::collision(KS);
+					STREAMING::postCollisionStreaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
+					break;
+				}
 			case GEO_OUTFLOW_RIGHT_INTERP:
-				STREAMING::streamingOutflowInterp(SD, KS, face, xm, x, xp, ym, y, yp, zm, z, zp);
-				applySymmetryCorner(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
-				COLL::computeDensityAndVelocity(KS);
-				COLL::setEquilibriumDecomposition(KS, 1);
-				KS.rho = 1;
-				COLL::collision(KS);
-				STREAMING::postCollisionStreaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
-				break;
+				{
+					const int face = detectBCFace(SD, xm, x, xp, ym, y, yp, zm, z, zp);
+					STREAMING::streamingOutflowInterp(SD, KS, face, xm, x, xp, ym, y, yp, zm, z, zp);
+					applySymmetryCorner(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
+					COLL::computeDensityAndVelocity(KS);
+					COLL::setEquilibriumDecomposition(KS, 1);
+					KS.rho = 1;
+					COLL::collision(KS);
+					STREAMING::postCollisionStreaming(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
+					break;
+				}
 		}
 	}
 
@@ -177,6 +182,80 @@ struct D3Q27_BC_All
 		// clang-format on
 	}
 
+	// Static per-face reflection helpers for the pre-sm_120 symmetry closure.
+	// Instantiating only the selected face keeps the nine copies without
+	// runtime KS.f indexing.
+	template <int FACE, typename LBM_KS>
+	__cuda_callable__ static void reflect(LBM_KS& KS)
+	{
+		if constexpr (FACE == bc_face::XM) {
+			KS.f[dir27::pmm] = KS.f[dir27::mmm];
+			KS.f[dir27::pmz] = KS.f[dir27::mmz];
+			KS.f[dir27::pmp] = KS.f[dir27::mmp];
+			KS.f[dir27::pzm] = KS.f[dir27::mzm];
+			KS.f[dir27::pzz] = KS.f[dir27::mzz];
+			KS.f[dir27::pzp] = KS.f[dir27::mzp];
+			KS.f[dir27::ppm] = KS.f[dir27::mpm];
+			KS.f[dir27::ppz] = KS.f[dir27::mpz];
+			KS.f[dir27::ppp] = KS.f[dir27::mpp];
+		}
+		else if constexpr (FACE == bc_face::XP) {
+			KS.f[dir27::mmm] = KS.f[dir27::pmm];
+			KS.f[dir27::mmz] = KS.f[dir27::pmz];
+			KS.f[dir27::mmp] = KS.f[dir27::pmp];
+			KS.f[dir27::mzm] = KS.f[dir27::pzm];
+			KS.f[dir27::mzz] = KS.f[dir27::pzz];
+			KS.f[dir27::mzp] = KS.f[dir27::pzp];
+			KS.f[dir27::mpm] = KS.f[dir27::ppm];
+			KS.f[dir27::mpz] = KS.f[dir27::ppz];
+			KS.f[dir27::mpp] = KS.f[dir27::ppp];
+		}
+		else if constexpr (FACE == bc_face::YM) {
+			KS.f[dir27::mpm] = KS.f[dir27::mmm];
+			KS.f[dir27::mpz] = KS.f[dir27::mmz];
+			KS.f[dir27::mpp] = KS.f[dir27::mmp];
+			KS.f[dir27::zpm] = KS.f[dir27::zmm];
+			KS.f[dir27::zpz] = KS.f[dir27::zmz];
+			KS.f[dir27::zpp] = KS.f[dir27::zmp];
+			KS.f[dir27::ppm] = KS.f[dir27::pmm];
+			KS.f[dir27::ppz] = KS.f[dir27::pmz];
+			KS.f[dir27::ppp] = KS.f[dir27::pmp];
+		}
+		else if constexpr (FACE == bc_face::YP) {
+			KS.f[dir27::mmm] = KS.f[dir27::mpm];
+			KS.f[dir27::mmz] = KS.f[dir27::mpz];
+			KS.f[dir27::mmp] = KS.f[dir27::mpp];
+			KS.f[dir27::zmm] = KS.f[dir27::zpm];
+			KS.f[dir27::zmz] = KS.f[dir27::zpz];
+			KS.f[dir27::zmp] = KS.f[dir27::zpp];
+			KS.f[dir27::pmm] = KS.f[dir27::ppm];
+			KS.f[dir27::pmz] = KS.f[dir27::ppz];
+			KS.f[dir27::pmp] = KS.f[dir27::ppp];
+		}
+		else if constexpr (FACE == bc_face::ZM) {
+			KS.f[dir27::mmp] = KS.f[dir27::mmm];
+			KS.f[dir27::mzp] = KS.f[dir27::mzm];
+			KS.f[dir27::mpp] = KS.f[dir27::mpm];
+			KS.f[dir27::zmp] = KS.f[dir27::zmm];
+			KS.f[dir27::zzp] = KS.f[dir27::zzm];
+			KS.f[dir27::zpp] = KS.f[dir27::zpm];
+			KS.f[dir27::pmp] = KS.f[dir27::pmm];
+			KS.f[dir27::pzp] = KS.f[dir27::pzm];
+			KS.f[dir27::ppp] = KS.f[dir27::ppm];
+		}
+		else if constexpr (FACE == bc_face::ZP) {
+			KS.f[dir27::mmm] = KS.f[dir27::mmp];
+			KS.f[dir27::mzm] = KS.f[dir27::mzp];
+			KS.f[dir27::mpm] = KS.f[dir27::mpp];
+			KS.f[dir27::zmm] = KS.f[dir27::zmp];
+			KS.f[dir27::zzm] = KS.f[dir27::zzp];
+			KS.f[dir27::zpm] = KS.f[dir27::zpp];
+			KS.f[dir27::pmm] = KS.f[dir27::pmp];
+			KS.f[dir27::pzm] = KS.f[dir27::pzp];
+			KS.f[dir27::ppm] = KS.f[dir27::ppp];
+		}
+	}
+
 	// Closure for GEO_SYMMETRY cells adjacent to two or three GEO_NOTHING ghost half-spaces
 	// (edges and corners of the domain frame).
 	// A population is unknown exactly when one of its non-zero components points through a ghost side
@@ -189,6 +268,8 @@ struct D3Q27_BC_All
 	template <typename LBM_KS>
 	__cuda_callable__ static void applySymmetry(LBM_KS& KS, std::uint8_t ghosts)
 	{
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 1200
+		// sm_120 keeps the runtime closure because static reflection is slower there.
 		for (int code = 0; code < 27; code++) {
 			const int ex = code / 9;
 			const int ey = code / 3 % 3;
@@ -203,6 +284,20 @@ struct D3Q27_BC_All
 				KS.f[sym_dir_slot(code)] = KS.f[sym_dir_slot(src)];
 			}
 		}
+#else
+		if (ghosts & bc_face::XP)
+			reflect<bc_face::XP>(KS);
+		if (ghosts & bc_face::XM)
+			reflect<bc_face::XM>(KS);
+		if (ghosts & bc_face::YP)
+			reflect<bc_face::YP>(KS);
+		if (ghosts & bc_face::YM)
+			reflect<bc_face::YM>(KS);
+		if (ghosts & bc_face::ZP)
+			reflect<bc_face::ZP>(KS);
+		if (ghosts & bc_face::ZM)
+			reflect<bc_face::ZM>(KS);
+#endif
 	}
 
 	// Mirror-precondition for BC cells adjacent to GEO_SYMMETRY planes.
@@ -260,10 +355,10 @@ struct D3Q27_BC_All
 	// (-1 if not found; the tangential axes t1/t2 are chosen per face)
 	__cuda_callable__ static constexpr int dslot(int a, int t1, int t2, int cn, int ct1, int ct2)
 	{
-		for (int i = 0; i < 27; i++)
-			if (dcomp(i, a) == cn && dcomp(i, t1) == ct1 && dcomp(i, t2) == ct2)
-				return i;
-		return -1;
+		const int cx = a == 0 ? cn : t1 == 0 ? ct1 : ct2;
+		const int cy = a == 1 ? cn : t1 == 1 ? ct1 : ct2;
+		const int cz = a == 2 ? cn : t1 == 2 ? ct1 : ct2;
+		return sym_dir_slot(9 * (cx + 1) + 3 * (cy + 1) + cz + 1);
 	}
 
 	// velocity component of the kernel data along axis a (0 = x, 1 = y, 2 = z)
@@ -275,20 +370,13 @@ struct D3Q27_BC_All
 
 	// moment boundary condition by Pavel Eichler https://doi.org/10.1016/j.camwa.2024.08.009,
 	// generalized from the legacy left-wall inflow (outward normal -x, face XM) to any
-	// domain face (tangential axes are cyclic: t1 = axis+1, t2 = axis+2); the single
-	// runtime-parameterized body below serves all faces -- the derivation in
-	// docs/moment-bc-derivation.md pins its rounding to the pre-generalization XM tree.
-	// Unlike D2Q9 (per-face template instantiations, see d2q9/bc.h),
-	// this model keeps the runtime face: measured in the fused kernels it is the fastest D3Q27 dispatch,
-	// while per-face instantiation inlines six bodies into the AA kernel
-	// and causes a -6.9% regression due to register spills.
-	template <typename LBM_KS>
-	__cuda_callable__ static void inflowMoment(int face, LBM_KS& KS)
+	// domain face: AXIS is the face-normal axis, SIGN the outward sign of the inflow plane,
+	// and every slot depends only on those two parameters.
+	template <int AXIS, int SIGN, typename LBM_KS>
+	__cuda_callable__ static void inflowMoment(LBM_KS& KS)
 	{
-		const int AXIS = (face == bc_face::XP || face == bc_face::XM) ? 0 : (face == bc_face::YP || face == bc_face::YM) ? 1 : 2;
-		const int SIGN = (face == bc_face::XM || face == bc_face::YM || face == bc_face::ZM) ? -1 : 1;
-		const int T1 = (AXIS + 1) % 3;
-		const int T2 = (AXIS + 2) % 3;
+		constexpr int T1 = (AXIS + 1) % 3;
+		constexpr int T2 = (AXIS + 2) % 3;
 
 		const dreal vn = vcomp(KS, AXIS);
 		const dreal vt1 = vcomp(KS, T1);
@@ -302,24 +390,24 @@ struct D3Q27_BC_All
 		// the legacy face (XM) this reproduces the verbatim XM expression tree
 		// bit-exactly (pair-internal operand order is bitwise-invisible to the
 		// commutative IEEE add)
-		const int z00 = dslot(AXIS, T1, T2, 0, 0, 0);
-		const int zpp = dslot(AXIS, T1, T2, 0, 1, 1);
-		const int zmm = dslot(AXIS, T1, T2, 0, -1, -1);
-		const int zpm = dslot(AXIS, T1, T2, 0, 1, -1);
-		const int zmp = dslot(AXIS, T1, T2, 0, -1, 1);
-		const int zpz = dslot(AXIS, T1, T2, 0, 1, 0);
-		const int zmz = dslot(AXIS, T1, T2, 0, -1, 0);
-		const int zzp = dslot(AXIS, T1, T2, 0, 0, 1);
-		const int zzm = dslot(AXIS, T1, T2, 0, 0, -1);
-		const int w00 = dslot(AXIS, T1, T2, SIGN, 0, 0);
-		const int wpp = dslot(AXIS, T1, T2, SIGN, 1, 1);
-		const int wmm = dslot(AXIS, T1, T2, SIGN, -1, -1);
-		const int wpm = dslot(AXIS, T1, T2, SIGN, 1, -1);
-		const int wmp = dslot(AXIS, T1, T2, SIGN, -1, 1);
-		const int wpz = dslot(AXIS, T1, T2, SIGN, 1, 0);
-		const int wmz = dslot(AXIS, T1, T2, SIGN, -1, 0);
-		const int wzp = dslot(AXIS, T1, T2, SIGN, 0, 1);
-		const int wzm = dslot(AXIS, T1, T2, SIGN, 0, -1);
+		constexpr int z00 = dslot(AXIS, T1, T2, 0, 0, 0);
+		constexpr int zpp = dslot(AXIS, T1, T2, 0, 1, 1);
+		constexpr int zmm = dslot(AXIS, T1, T2, 0, -1, -1);
+		constexpr int zpm = dslot(AXIS, T1, T2, 0, 1, -1);
+		constexpr int zmp = dslot(AXIS, T1, T2, 0, -1, 1);
+		constexpr int zpz = dslot(AXIS, T1, T2, 0, 1, 0);
+		constexpr int zmz = dslot(AXIS, T1, T2, 0, -1, 0);
+		constexpr int zzp = dslot(AXIS, T1, T2, 0, 0, 1);
+		constexpr int zzm = dslot(AXIS, T1, T2, 0, 0, -1);
+		constexpr int w00 = dslot(AXIS, T1, T2, SIGN, 0, 0);
+		constexpr int wpp = dslot(AXIS, T1, T2, SIGN, 1, 1);
+		constexpr int wmm = dslot(AXIS, T1, T2, SIGN, -1, -1);
+		constexpr int wpm = dslot(AXIS, T1, T2, SIGN, 1, -1);
+		constexpr int wmp = dslot(AXIS, T1, T2, SIGN, -1, 1);
+		constexpr int wpz = dslot(AXIS, T1, T2, SIGN, 1, 0);
+		constexpr int wmz = dslot(AXIS, T1, T2, SIGN, -1, 0);
+		constexpr int wzp = dslot(AXIS, T1, T2, SIGN, 0, 1);
+		constexpr int wzm = dslot(AXIS, T1, T2, SIGN, 0, -1);
 
 		// moment reconstruction requires physical populations (identity for non-well storages)
 		const auto f = [&KS](int i) -> dreal
@@ -351,6 +439,9 @@ struct D3Q27_BC_All
 		// closed-form reconstruction of the unknown layer (populations moving
 		// into the domain, cn == -SIGN); partner slots always live in the
 		// untouched W / Z layers, so the write order does not matter
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 1200
+	#pragma unroll
+#endif
 		for (int i = 0; i < 27; i++) {
 			if (dcomp(i, AXIS) != -SIGN)
 				continue;
@@ -405,7 +496,26 @@ struct D3Q27_BC_All
 			case GEO_INFLOW_MOMENT:
 				SD.inflow(KS, x, y, z);
 				applySymmetryCorner(SD, KS, xm, x, xp, ym, y, yp, zm, z, zp);
-				inflowMoment(detectBCFace(SD, xm, x, xp, ym, y, yp, zm, z, zp), KS);
+				switch (detectBCFace(SD, xm, x, xp, ym, y, yp, zm, z, zp)) {
+					case bc_face::XM:
+						inflowMoment<0, -1>(KS);
+						break;
+					case bc_face::XP:
+						inflowMoment<0, 1>(KS);
+						break;
+					case bc_face::YP:
+						inflowMoment<1, 1>(KS);
+						break;
+					case bc_face::YM:
+						inflowMoment<1, -1>(KS);
+						break;
+					case bc_face::ZP:
+						inflowMoment<2, 1>(KS);
+						break;
+					default:
+						inflowMoment<2, -1>(KS);
+						break;
+				}
 				break;
 			case GEO_INFLOW_BOUNCEBACK:
 				SD.inflow(KS, x, y, z);
